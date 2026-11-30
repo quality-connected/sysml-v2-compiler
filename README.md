@@ -87,8 +87,19 @@ Exit status: 0 nothing to report, 1 problems in the models, 2 usage or I/O error
 
 ## Language server
 
-`sysmlc lsp` runs a Language Server Protocol server on standard input and
-output, so an editor or a platform gets the compiler's knowledge as you type:
+`sysml-lsp` (or `sysmlc lsp`, the same server) runs a Language Server Protocol
+server on standard input and output, so an editor or a platform gets the
+compiler's knowledge as you type:
+
+```
+go install github.com/quality-connected/sysml-v2-compiler/cmd/sysml-lsp@latest
+
+sysml-lsp                         # standard input and output
+sysml-lsp -listen 127.0.0.1:2087  # a TCP address; each connection gets a server of its own
+sysml-lsp -library-cache dir      # where the standard library files are written
+sysml-lsp -version
+```
+
 
 - diagnostics: syntax errors (all of them), unresolved names and constraint
   violations, as the file changes;
@@ -100,10 +111,9 @@ output, so an editor or a platform gets the compiler's knowledge as you type:
 
 The server loads every `.sysml` and `.kerml` file under the workspace folders,
 so names resolve across files, and the editor's unsaved buffers take precedence.
-Point any LSP client at it with the command `sysmlc lsp` for the file types
-`sysml` (`.sysml`) and `kerml` (`.kerml`). For a client that connects over a
-socket, such as a web editor through a proxy, run `sysmlc lsp -listen 127.0.0.1:2087`:
-each connection gets a server of its own.
+Point any LSP client at the command `sysml-lsp` for the file types `sysml`
+(`.sysml`) and `kerml` (`.kerml`). For a client that connects over a socket,
+such as a web editor through a proxy, use `-listen`.
 
 ### Embedding the server
 
@@ -177,7 +187,8 @@ and run in CI.
 | Path | |
 |---|---|
 | `sysml/` | the public API |
-| `cmd/sysmlc/` | the command |
+| `cmd/sysmlc/`, `cmd/sysml-lsp/` | the commands |
+| `lsp/`, `internal/lspcmd` | the language server, and what runs it as a command |
 | `internal/grammar`, `internal/syntax` | Xtext grammar loader and the parser |
 | `internal/schema` | the metamodel, generated from `SysML.ecore` |
 | `internal/model`, `internal/postprocess` | the element tree and its post-processing |
