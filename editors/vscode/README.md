@@ -53,10 +53,12 @@ attaches the packages to a GitHub Release, and publishes them to the
 Marketplace. The same packaging runs on every pull request that touches the
 extension, without releasing.
 
-Publishing needs a `marketplace` environment in the repository's settings with a
-secret `VSCE_PAT`: a personal access token for the `quality-connected`
-publisher with the Marketplace *Manage* scope. Adding required reviewers to that
-environment makes each publish wait for approval.
+Publishing to the Marketplace needs a `marketplace` environment in the
+repository's settings with a secret `VSCE_PAT`: a personal access token for the
+`quality-connected` publisher with the Marketplace *Manage* scope. Without the
+secret the publish job says so and succeeds, and the GitHub Release still has
+the packages, which install with `code --install-extension <file>.vsix`. Adding
+required reviewers to the environment makes each publish wait for approval.
 
 ## Licence
 
