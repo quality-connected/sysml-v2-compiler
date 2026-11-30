@@ -7,10 +7,10 @@ import { LanguageClient, type LanguageClientOptions, type ServerOptions } from "
 import { chooseServer } from "./server.ts";
 
 let client: LanguageClient | undefined;
-let output: vscode.OutputChannel | undefined;
+let output: vscode.LogOutputChannel | undefined;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  output = vscode.window.createOutputChannel("SysML Language Server");
+  output = vscode.window.createOutputChannel("SysML Language Server", { log: true });
   context.subscriptions.push(
     output,
     vscode.commands.registerCommand("sysml.restartServer", () => restart(context)),
@@ -30,7 +30,7 @@ export async function deactivate(): Promise<void> {
 async function start(context: vscode.ExtensionContext): Promise<void> {
   const configured = vscode.workspace.getConfiguration("sysml").get<string>("server.path");
   const server = chooseServer(configured, context.extensionPath, process.platform, process.arch, fs.existsSync);
-  output?.appendLine(`Starting ${server.command} (${server.source})`);
+  output?.info(`Starting ${server.command} (${server.source})`);
 
   // The standard library files that go to definition opens are written here,
   // under the extension's own storage rather than the user's cache directory.
@@ -52,7 +52,7 @@ async function start(context: vscode.ExtensionContext): Promise<void> {
     client = next;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    output?.appendLine(`The language server did not start: ${message}`);
+    output?.error(`The language server did not start: ${message}`);
     const choice = await vscode.window.showErrorMessage(
       `SysML: could not start the language server (${server.command}): ${message}`,
       "Open Settings",
