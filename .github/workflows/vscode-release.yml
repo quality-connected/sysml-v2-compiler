@@ -1,0 +1,120 @@
+name: VS Code extension release
+
+# Packages the extension for each platform VS Code runs on, with the language
+# server built for that platform inside. A tag named vscode-vX.Y.Z (X.Y.Z being
+# the version in editors/vscode/package.json) also attaches the packages to a
+# GitHub Release and publishes them to the Marketplace.
+
+on:
+  push:
+    tags: ['vscode-v*']
+  pull_request:
+    paths:
+      - 'editors/vscode/**'
+      - '.github/workflows/vscode-release.yml'
+      - 'cmd/sysml-lsp/**'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: darwin-arm64, goos: darwin,  goarch: arm64 }
+          - { target: darwin-x64,   goos: darwin,  goarch: amd64 }
+          - { target: linux-arm64,  goos: linux,   goarch: arm64 }
+          - { target: linux-x64,    goos: linux,   goarch: amd64 }
+          - { target: win32-arm64,  goos: windows, goarch: arm64 }
+          - { target: win32-x64,    goos: windows, goarch: amd64 }
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - run: npm ci
+      - name: Build the server for ${{ matrix.target }}
+        run: scripts/build-server.sh ${{ matrix.goos }} ${{ matrix.goarch }}
+      - name: Package
+        run: |
+          mkdir -p dist
+          npx vsce package --target ${{ matrix.target }} --out dist/
+      - name: The package holds the server for its platform
+        run: |
+          set -eu
+          vsix=$(ls dist/*.vsix)
+          exe=sysml-lsp; [ "${{ matrix.goos }}" = windows ] && exe=sysml-lsp.exe
+          unzip -l "$vsix" | grep -q "extension/server/${{ matrix.target }}/$exe"
+          echo "$vsix holds server/${{ matrix.target }}/$exe"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix-${{ matrix.target }}
+          path: editors/vscode/dist/*.vsix
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/vscode-v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag names the version in package.json
+        run: |
+          set -eu
+          want="vscode-v$(node -p "require('./editors/vscode/package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$want" ]; then
+            echo "tag $GITHUB_REF_NAME does not match package.json, which says $want" >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: vsix-*
+          path: dist
+          merge-multiple: true
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.vsix --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes "The VS Code extension, packaged for each platform. See CHANGELOG.md for what changed."
+
+  # Needs the repository secret VSCE_PAT in the "marketplace" environment: a
+  # personal access token with the Marketplace "Manage" scope for the publisher.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/vscode-v')
+    needs: release
+    runs-on: ubuntu-latest
+    environment: marketplace
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: vsix-*
+          path: editors/vscode/dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx vsce publish --packagePath dist/*.vsix

@@ -39,6 +39,25 @@ names an installed one. For a package with the server inside, build the server
 for the target first: `scripts/build-server.sh linux arm64`, then
 `npx vsce package --target linux-arm64`.
 
+## Releasing
+
+The extension has its own version, in `package.json`, apart from the compiler's.
+
+1. Set `version` in `editors/vscode/package.json` and commit it.
+2. Tag the commit `vscode-vX.Y.Z` (the same version) and push the tag.
+
+The workflow `.github/workflows/vscode-release.yml` then builds a package for
+each of the six platforms (macOS, Linux and Windows, on arm64 and x64), each
+with the server for its platform inside, checks the tag against `package.json`,
+attaches the packages to a GitHub Release, and publishes them to the
+Marketplace. The same packaging runs on every pull request that touches the
+extension, without releasing.
+
+Publishing needs a `marketplace` environment in the repository's settings with a
+secret `VSCE_PAT`: a personal access token for the `quality-connected`
+publisher with the Marketplace *Manage* scope. Adding required reviewers to that
+environment makes each publish wait for approval.
+
 ## Licence
 
 EPL-2.0. The syntax highlighting grammars and the language configuration are
