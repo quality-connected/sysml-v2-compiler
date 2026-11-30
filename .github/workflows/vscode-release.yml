@@ -108,6 +108,7 @@ jobs:
     steps:
       - name: Marketplace token
         id: token
+        working-directory: .
         run: |
           if [ -n "$VSCE_PAT" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
