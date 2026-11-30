@@ -165,9 +165,24 @@ func TestAnEditAbandonsTheResolutionItMakesObsolete(t *testing.T) {
 	entered, proceed := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	h := NewHost(Options{Debounce: time.Millisecond, Hooks: Hooks{
-		Resolved: func(_ SessionInfo, ri ResolveInfo) { mu.Lock(); got = append(got, ri); mu.Unlock() },
+		Resolved: func(_ SessionInfo, ri ResolveInfo) {
+			if ri.Documents == 0 {
+				return // see below
+			}
+			mu.Lock()
+			got = append(got, ri)
+			mu.Unlock()
+		},
 	}})
-	h.beforeResolve = func(*Session) { once.Do(func() { close(entered); <-proceed }) }
+	// initialize starts the debounce, so on a slow machine the session may
+	// resolve an empty workspace before the document arrives; it is not the
+	// resolution under test.
+	h.beforeResolve = func(s *Session) {
+		if len(s.snaps) == 0 {
+			return
+		}
+		once.Do(func() { close(entered); <-proceed })
+	}
 	c := startOn(t, h, nil)
 	c.initialize()
 	uri := "file:///work/fleet.sysml"
@@ -316,12 +331,22 @@ func TestAnalysisThatRunsOutOfTimeIsAbandonedAndNotRetried(t *testing.T) {
 	var calls atomic.Int32
 	var mu sync.Mutex
 	var infos []ResolveInfo
-	h := NewHost(Options{ResolveTimeout: 50 * time.Millisecond, Debounce: time.Millisecond, Hooks: Hooks{
-		Resolved: func(_ SessionInfo, ri ResolveInfo) { mu.Lock(); infos = append(infos, ri); mu.Unlock() },
+	h := NewHost(Options{ResolveTimeout: 400 * time.Millisecond, Debounce: time.Millisecond, Hooks: Hooks{
+		Resolved: func(_ SessionInfo, ri ResolveInfo) {
+			if ri.Documents == 0 {
+				return // see below
+			}
+			mu.Lock()
+			infos = append(infos, ri)
+			mu.Unlock()
+		},
 	}})
-	h.beforeResolve = func(*Session) {
+	h.beforeResolve = func(s *Session) {
+		if len(s.snaps) == 0 {
+			return // initialize starts the debounce: an empty workspace may be resolved before the document arrives
+		}
 		if calls.Add(1) == 1 {
-			time.Sleep(150 * time.Millisecond) // a resolution that takes too long
+			time.Sleep(600 * time.Millisecond) // a resolution that takes too long; a real one, even under -race, takes far less than the timeout
 		}
 	}
 	c := startOn(t, h, nil)
