@@ -3,7 +3,8 @@
 #
 # Build the language server into server/<platform>-<arch>/, where the extension
 # looks for it. The folder is named as Node names platforms (process.platform
-# and process.arch).
+# and process.arch). Anything already in server/ is removed first, so a package
+# holds the server for one platform only.
 #
 #   scripts/build-server.sh                  this machine
 #   scripts/build-server.sh linux arm64      a Go GOOS and GOARCH
@@ -22,7 +23,9 @@ case $goarch in
   *) arch=$goarch ;;
 esac
 
-out="$(cd "$(dirname "$0")/.." && pwd)/server/$platform-$arch"
+server="$(cd "$(dirname "$0")/.." && pwd)/server"
+out="$server/$platform-$arch"
+rm -rf "$server"
 mkdir -p "$out"
 (cd "$root" && CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch go build -trimpath -ldflags "-s -w" -o "$out/$exe" ./cmd/sysml-lsp)
 echo "$out/$exe"
