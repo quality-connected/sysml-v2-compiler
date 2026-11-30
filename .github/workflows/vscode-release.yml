@@ -91,30 +91,46 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/*.vsix --verify-tag --title "$GITHUB_REF_NAME" \
             --notes "The VS Code extension, packaged for each platform. See CHANGELOG.md for what changed."
 
-  # Needs the repository secret VSCE_PAT in the "marketplace" environment: a
-  # personal access token with the Marketplace "Manage" scope for the publisher.
+  # Publishes to the Marketplace when the "marketplace" environment has the
+  # secret VSCE_PAT: a personal access token with the Marketplace "Manage" scope
+  # for the publisher. Without it the job says so and succeeds, so a tag still
+  # gives a complete GitHub Release.
   publish:
     if: startsWith(github.ref, 'refs/tags/vscode-v')
     needs: release
     runs-on: ubuntu-latest
     environment: marketplace
+    env:
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
     defaults:
       run:
         working-directory: editors/vscode
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - name: Marketplace token
+        id: token
+        run: |
+          if [ -n "$VSCE_PAT" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "VSCE_PAT is not set, so nothing is published to the Marketplace. The GitHub Release has the packages."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.token.outputs.present == 'true'
+        uses: actions/checkout@v7
+      - if: steps.token.outputs.present == 'true'
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: editors/vscode/package-lock.json
-      - run: npm ci
-      - uses: actions/download-artifact@v8
+      - if: steps.token.outputs.present == 'true'
+        run: npm ci
+      - if: steps.token.outputs.present == 'true'
+        uses: actions/download-artifact@v8
         with:
           pattern: vsix-*
           path: editors/vscode/dist
           merge-multiple: true
-      - name: Publish
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      - if: steps.token.outputs.present == 'true'
+        name: Publish
         run: npx vsce publish --packagePath dist/*.vsix
