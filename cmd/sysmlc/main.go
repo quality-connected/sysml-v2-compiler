@@ -17,21 +17,17 @@
 package main
 
 import (
-	"context"
 	"flag"
 	"fmt"
 	"io"
 	"io/fs"
-	"log/slog"
-	"net"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"runtime/debug"
 	"sort"
 	"strings"
 
-	"github.com/quality-connected/sysml-v2-compiler/lsp"
+	"github.com/quality-connected/sysml-v2-compiler/internal/lspcmd"
 	"github.com/quality-connected/sysml-v2-compiler/sysml"
 )
 
@@ -39,58 +35,6 @@ func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 // stdin is where the language server reads requests; tests replace it.
 var stdin = func() io.Reader { return os.Stdin }
-
-// runLSP serves the Language Server Protocol until the editor exits: on
-// standard input and output, or with -listen on a TCP address, one independent
-// server per connection.
-func runLSP(args []string, in io.Reader, stdout, stderr io.Writer) int {
-	fl := flag.NewFlagSet("sysmlc lsp", flag.ContinueOnError)
-	fl.SetOutput(stderr)
-	listen := fl.String("listen", "", "serve on a TCP address such as 127.0.0.1:2087 instead of standard input and output")
-	if err := fl.Parse(args); err != nil {
-		return 2
-	}
-	opts := lspOptions()
-	opts.Logger = slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	host := lsp.NewHost(opts)
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	if *listen != "" {
-		l, err := net.Listen("tcp", *listen)
-		if err != nil {
-			fmt.Fprintln(stderr, "sysmlc lsp:", err)
-			return 2
-		}
-		fmt.Fprintf(stderr, "sysmlc lsp: listening on %s\n", l.Addr())
-		return serveTCP(ctx, l, host, stderr)
-	}
-	if err := host.Serve(ctx, struct {
-		io.Reader
-		io.Writer
-	}{in, stdout}); err != nil && ctx.Err() == nil {
-		fmt.Fprintln(stderr, "sysmlc lsp:", err)
-		return 1
-	}
-	return 0
-}
-
-// serveTCP serves each connection to a listener with a session of its own on
-// one host, until the listener is closed.
-func serveTCP(ctx context.Context, l net.Listener, host *lsp.Host, stderr io.Writer) int {
-	go func() { <-ctx.Done(); l.Close() }()
-	for {
-		conn, err := l.Accept()
-		if err != nil {
-			return 0
-		}
-		go func() {
-			defer conn.Close()
-			if err := host.Serve(ctx, conn); err != nil && ctx.Err() == nil {
-				fmt.Fprintln(stderr, "sysmlc lsp:", err)
-			}
-		}()
-	}
-}
 
 const usage = `usage: sysmlc <command> [flags] <file or directory>...
 
@@ -116,7 +60,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "resolve":
 		return withWorkspace(args[1:], stdout, stderr, "resolve", printReferences)
 	case "lsp":
-		return runLSP(args[1:], stdin(), stdout, stderr)
+		return lspcmd.Run("sysmlc lsp", args[1:], stdin(), stdout, stderr)
 	case "eval":
 		return withWorkspace(args[1:], stdout, stderr, "eval", printValues)
 	case "implied":

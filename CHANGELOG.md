@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `sysml-lsp`, a command that runs the language server on its own
+  (`go install .../cmd/sysml-lsp@latest`), for an editor that launches a server
+  binary. `sysmlc lsp` runs the same server. Both take `-library-cache dir`, to
+  write the standard library files for go to definition somewhere other than
+  the user cache directory, and `-version`.
+
 ### Changed
 
 - **Breaking:** the module path is now `github.com/quality-connected/sysml-v2-compiler`

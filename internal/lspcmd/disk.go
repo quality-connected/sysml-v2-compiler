@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-package main
+package lspcmd
 
 import (
 	"bytes"
@@ -16,16 +16,17 @@ import (
 	"github.com/quality-connected/sysml-v2-compiler/sysml"
 )
 
-// lspOptions are the options of the language server the command runs for an
-// editor: no limits, the model files under the editor's folders read from the
+// options are the options of the language server the command runs for an
+// editor (cacheDir is where the standard library is written, or "" for the
+// user cache directory): no limits, the model files under the editor's folders read from the
 // disk, and the standard library written to a cache directory for the editor to
 // open.
-func lspOptions() lsp.Options {
+func options(cacheDir string) lsp.Options {
 	return lsp.Options{
 		MaxDocuments: -1, MaxBytes: -1, MaxInFlight: -1, Concurrency: -1,
 		FailOnPanic: false,
 		Files:       diskFiles{},
-		LibraryURI:  (&libraryCache{}).uri,
+		LibraryURI:  (&libraryCache{dir: cacheDir}).uri,
 	}
 }
 
