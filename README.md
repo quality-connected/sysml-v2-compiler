@@ -188,6 +188,7 @@ and run in CI.
 |---|---|
 | `sysml/` | the public API |
 | `cmd/sysmlc/`, `cmd/sysml-lsp/` | the commands |
+| `editors/vscode/` | the VS Code extension, a client of `sysml-lsp` |
 | `lsp/`, `internal/lspcmd` | the language server, and what runs it as a command |
 | `internal/grammar`, `internal/syntax` | Xtext grammar loader and the parser |
 | `internal/schema` | the metamodel, generated from `SysML.ecore` |

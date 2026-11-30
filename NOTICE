@@ -29,5 +29,11 @@ SysML v2 Pilot Implementation
   semantic rules ported in internal/postprocess and internal/semantics. Each
   ported file names the Java it follows.
 
+The VS Code extension (editors/vscode) uses the pilot's TextMate grammars for
+SysML and KerML (syntaxes/sysml.tmLanguage.json, syntaxes/kerml.tmLanguage.json)
+and its language configuration (language-configuration.json) from
+tool-support/syntax-highlighting/vscode, copied unmodified from the pilot at
+commit e7a57ab (see UPSTREAM).
+
 The Kernel Modeling Language and Systems Modeling Language specifications
 are published by the Object Management Group.

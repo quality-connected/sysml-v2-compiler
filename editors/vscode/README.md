@@ -1,0 +1,45 @@
+# SysML v2 for VS Code
+
+Language support for SysML v2 and KerML (`.sysml`, `.kerml`), from the
+[sysml-v2-compiler](https://github.com/quality-connected/sysml-v2-compiler)
+language server:
+
+- diagnostics: syntax errors, unresolved names and constraint violations;
+- hover, go to definition (into the standard library too), find references and
+  rename;
+- outline, workspace symbol search, and completion of names and keywords;
+- syntax highlighting.
+
+The server loads every `.sysml` and `.kerml` file under the workspace folders, so
+names resolve across files; unsaved editor buffers take precedence.
+
+## Settings
+
+| Setting | |
+|---|---|
+| `sysml.server.path` | Path to the `sysml-lsp` executable. Empty uses the one bundled with the extension, then `sysml-lsp` on the `PATH`. |
+
+The command **SysML: Restart Language Server** restarts the server. Its output
+is in the *SysML Language Server* output channel.
+
+## Development
+
+```
+cd editors/vscode
+npm install
+scripts/build-server.sh        # builds the server into server/<platform>-<arch>/
+npm run build                  # bundles the extension into out/
+npm test                       # unit tests
+npm run test:integration       # starts VS Code with the extension against a fixture model
+```
+
+Open this folder in VS Code and press F5 to run the extension in a development
+host. `npm run test:integration` downloads VS Code unless `VSCODE_EXECUTABLE`
+names an installed one. For a package with the server inside, build the server
+for the target first: `scripts/build-server.sh linux arm64`, then
+`npx vsce package --target linux-arm64`.
+
+## Licence
+
+EPL-2.0. The syntax highlighting grammars and the language configuration are
+from the SysML v2 Pilot Implementation (see `NOTICE` in the repository).
