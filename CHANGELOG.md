@@ -8,6 +8,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The VS Code extension has a SysML Library view in the Explorer: the standard
+  library's folders and files, each expanding into its packages and definitions,
+  and a few example models. Library files and examples open read-only, with
+  hover and go to definition; go to definition into the library opens the same
+  read-only documents (`sysml-library:`) instead of files in a cache directory.
 - The language server answers `sysml/libraryFiles` and `sysml/libraryFile`, which
   list the standard library's model files and give one's text, and hover, go to
   definition and the outline now work inside a standard library file.

@@ -6,3 +6,4 @@
 !syntaxes/**
 !out/extension.js
 !server/**
+!examples/**
