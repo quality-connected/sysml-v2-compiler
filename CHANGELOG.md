@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `Workspace.Root(file)` gives the root of a document or a standard library
+  file, by the name `FileOf` gives it, and `Workspace.ReferenceTarget(owner,
+  property)` resolves a reference on demand, including one in the standard
+  library, whose references `Resolve` leaves unresolved.
 - A VS Code extension in `editors/vscode`: syntax highlighting for `.sysml` and
   `.kerml` (the pilot's grammars), and diagnostics, hover, go to definition,
   references, rename, outline and completion from `sysml-lsp`. The extension

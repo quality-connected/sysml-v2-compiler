@@ -503,6 +503,19 @@ func QualifiedName(e *Element) string { return semantics.QualifiedName(e) }
 // rule generated that cannot be traced to a file.
 func (w *Workspace) FileOf(e *Element) string { return w.w.FileOf(e) }
 
+// Root is the root Namespace of a file, by the name FileOf gives it: a
+// document's name, or "library:" followed by the path of a standard library
+// file. It is nil if the workspace has no such file.
+func (w *Workspace) Root(file string) *Element { return w.w.RootOf(file) }
+
+// ReferenceTarget is the element the reference that owner holds under a
+// property names, or nil if it does not resolve. Resolve sets the Target of
+// each reference in the documents added; the references in the standard
+// library are resolved only as they are needed, and this resolves one of them.
+func (w *Workspace) ReferenceTarget(owner *Element, property string) *Element {
+	return w.w.RefTarget(owner, property)
+}
+
 // withLanguageHint adds to a syntax error the observation that the text is
 // valid in the other language, which is what is wrong when a KerML file is
 // named .sysml or the other way round.
