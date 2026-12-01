@@ -71,7 +71,15 @@
         "title": "Restart Language Server",
         "category": "SysML"
       }
-    ]
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "sysml.library",
+          "name": "SysML Library"
+        }
+      ]
+    }
   },
   "scripts": {
     "build": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --target=node20 --sourcemap",

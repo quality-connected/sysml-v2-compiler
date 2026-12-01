@@ -13,6 +13,19 @@ language server:
 The server loads every `.sysml` and `.kerml` file under the workspace folders, so
 names resolve across files; unsaved editor buffers take precedence.
 
+## SysML Library view
+
+The **SysML Library** view in the Explorer has two parts:
+
+- **Standard Library**: the library's folders and files, as the server holds
+  them. A file expands into its packages and definitions (not their features);
+  clicking one opens the file there.
+- **Examples**: small models bundled with the extension (see `examples/`).
+
+Library files and examples open read-only, with highlighting, hover and go to
+definition. Go to definition into the library opens the same documents, so a
+file is never open twice.
+
 ## Settings
 
 | Setting | |
