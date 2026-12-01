@@ -36,11 +36,17 @@ func (w *Workspace) Validate(roots ...*el) []Issue { return w.ValidateWithin(nil
 // ValidateWithin is Validate that stops looking when stop returns true, which it
 // asks as it goes; what it returns is then incomplete.
 func (w *Workspace) ValidateWithin(stop func() bool, roots ...*el) []Issue {
+	w.userQuantityIndex = nil // the user's files may have changed since the last validation
 	var out []Issue
 	for _, root := range roots {
 		root.Walk(func(e *el) {
 			if e.Generated || stop != nil && stop() {
 				return
+			}
+			if e.IsA("FeatureValue") {
+				if is := w.valueTypeIssue(e); is != nil {
+					out = append(out, *is)
+				}
 			}
 			for _, c := range structuralChecks {
 				if !e.IsA(c.class) {
