@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/quality-connected/sysml-v2-compiler/internal/library"
 )
 
 // JSON-RPC and LSP error codes.
@@ -105,6 +107,10 @@ func (s *Session) dispatch(ctx context.Context, m *message) {
 		s.request(ctx, m, func(c context.Context) (any, error) { return s.documentSymbol(c, m.Params) })
 	case "workspace/symbol":
 		s.request(ctx, m, func(c context.Context) (any, error) { return s.workspaceSymbol(c, m.Params) })
+	case "sysml/libraryFiles":
+		s.request(ctx, m, func(context.Context) (any, error) { return s.h.libraryEntries() })
+	case "sysml/libraryFile":
+		s.request(ctx, m, func(context.Context) (any, error) { return s.libraryFile(m.Params) })
 	default:
 		if isRequest {
 			s.fail(m.ID, codeMethodNotFound, "method not found: %s", m.Method)
@@ -205,6 +211,8 @@ func (s *Session) initialize(ctx context.Context, raw json.RawMessage) (any, err
 			"documentSymbolProvider":  true,
 			"workspaceSymbolProvider": true,
 			"completionProvider":      map[string]any{"triggerCharacters": []string{":", "."}},
+			// the requests sysml/libraryFiles and sysml/libraryFile
+			"experimental": map[string]any{"sysmlLibrary": true},
 		},
 		"serverInfo": map[string]any{"name": "sysmlc lsp"},
 	}, nil
@@ -216,6 +224,9 @@ func (s *Session) didOpen(raw json.RawMessage) {
 		return
 	}
 	item := p.TextDocument
+	if _, lib := s.h.libraryPathOf(item.URI); lib {
+		return // the standard library is not one of the session's documents
+	}
 	key := canonical(item.URI)
 	s.dmu.Lock()
 	if s.closed || s.docs[key] != nil && s.docs[key].pinned {
@@ -236,6 +247,9 @@ func (s *Session) didOpen(raw json.RawMessage) {
 func (s *Session) didChange(raw json.RawMessage) {
 	var p didChangeParams
 	if json.Unmarshal(raw, &p) != nil || len(p.ContentChanges) == 0 {
+		return
+	}
+	if _, lib := s.h.libraryPathOf(p.TextDocument.URI); lib {
 		return
 	}
 	key := canonical(p.TextDocument.URI)
@@ -316,4 +330,21 @@ func (s *Session) didClose(ctx context.Context, raw json.RawMessage) {
 func (s *Session) refuse(uri string, err error) {
 	s.log.Warn("document refused", "uri", uri, "err", err)
 	s.notify("window/showMessage", map[string]any{"type": 2, "message": fmt.Sprintf("%s was not taken: %v", uri, err)})
+}
+
+// libraryFile answers sysml/libraryFile: the text of the standard library file
+// a URI names, for a client that shows library files it cannot read from disk.
+func (s *Session) libraryFile(raw json.RawMessage) (any, error) {
+	var p struct {
+		URI string `json:"uri"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, err
+	}
+	path, ok := s.h.libraryPathOf(p.URI)
+	if !ok {
+		return nil, fmt.Errorf("%s is not a standard library file", p.URI)
+	}
+	text, _ := library.Source(path)
+	return map[string]string{"path": path, "text": text}, nil
 }

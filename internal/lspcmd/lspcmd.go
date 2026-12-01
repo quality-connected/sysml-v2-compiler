@@ -22,13 +22,14 @@ import (
 // Run serves until the editor exits or the process is interrupted, and returns
 // the exit status: 0, 1 for a failure while serving, 2 for a usage or I/O
 // error. name is how the command is called in flag errors and messages, such as
-// "sysml-lsp" or "sysmlc lsp". args are the flags: -listen, -library-cache and
-// -version.
+// "sysml-lsp" or "sysmlc lsp". args are the flags: -listen, -library-cache,
+// -virtual-library and -version.
 func Run(name string, args []string, in io.Reader, stdout, stderr io.Writer) int {
 	fl := flag.NewFlagSet(name, flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	listen := fl.String("listen", "", "serve on a TCP address such as 127.0.0.1:2087 instead of standard input and output")
 	cache := fl.String("library-cache", "", "directory to write the standard library files to (default: the user cache directory)")
+	virtual := fl.Bool("virtual-library", false, "send standard library files as sysml-library: URIs, which the client reads with the sysml/libraryFile request, instead of writing them to a cache directory")
 	showVersion := fl.Bool("version", false, "print the version and exit")
 	if err := fl.Parse(args); err != nil {
 		return 2
@@ -38,6 +39,9 @@ func Run(name string, args []string, in io.Reader, stdout, stderr io.Writer) int
 		return 0
 	}
 	opts := options(*cache)
+	if *virtual {
+		opts.LibraryURI = nil // lsp.LibraryURI: sysml-library:///<path>
+	}
 	opts.Logger = slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	host := lsp.NewHost(opts)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
