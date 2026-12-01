@@ -398,6 +398,22 @@ func (w *Workspace) FileOf(e *el) string {
 	return w.files[e]
 }
 
+// RootOf is the root of the file FileOf names name, or nil if there is none in
+// the workspace.
+func (w *Workspace) RootOf(name string) *el {
+	for _, r := range w.roots {
+		if w.files[r] == name {
+			return r
+		}
+	}
+	return nil
+}
+
+// RefTarget resolves the reference an element holds under a property, on
+// demand: a reference in the standard library, which Resolve leaves alone,
+// gets its target as one in the user's files does.
+func (w *Workspace) RefTarget(e *el, property string) *el { return w.refTarget(e, property) }
+
 // The standard library's model is built once for the process and shared by every
 // workspace that adds it: building it is most of what a workspace costs (about
 // 25 MB, and several times that in garbage on the way), and nothing changes it
