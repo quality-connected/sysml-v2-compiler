@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Validation checks the values bound to features against their types
+  ("Bound features should have conforming types", as the pilot names it): a
+  literal, a number in a unit, or a reference to a feature or a feature chain
+  whose type conforms to the feature's in neither direction is reported, such as
+  `attribute a : DurationValue = 2.0` (a Real with no unit) or `attribute c :
+  Boolean = 2.0`. A value whose type cannot be told from the source is not
+  reported. Two of the release's example models give a value of the wrong
+  quantity (Annex A's `velocity = 0 [m]`, and `fuelEconomy = 35[mph]` in
+  `AnalysisIndividualExample`) and are now reported.
 - The VS Code extension has a SysML Library view in the Explorer: the standard
   library's folders and files, each expanding into its packages and definitions,
   and a few example models. Library files and examples open read-only, with

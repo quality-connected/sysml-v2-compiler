@@ -367,8 +367,9 @@ func (w *Workspace) ImpliedBindings(e *Element) []Binding {
 
 // Validate checks the specification's constraints on the documents added to
 // the workspace (not on the standard library) and returns the violations. It
-// resolves the workspace first if that has not been done. Only the structural
-// constraints are checked so far; see the README.
+// resolves the workspace first if that has not been done. The structural
+// constraints are checked, and the conformance of a value bound to a feature
+// whose type can be told from the source; see the README.
 func (w *Workspace) Validate() []Diagnostic {
 	out, _ := w.ValidateContext(context.Background())
 	return out

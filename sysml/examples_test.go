@@ -22,6 +22,41 @@ const (
 	maxKerMLExampleDiagnostics = 0
 )
 
+// knownExampleMistakes are diagnostics that are right: the example models give
+// these features values of another quantity. They are listed, by file, line
+// and the start of the message, so that the ratchet still fails on any other.
+var knownExampleMistakes = []struct{ file, at, message string }{
+	// fuelEconomy : DistancePerVolumeValue = 35[mph], a speed (mpg was meant)
+	{"Individuals Examples/AnalysisIndividualExample.sysml", "88:28", "Bound features should have conforming types: the value is a quantity in mile per hour"},
+	// velocity :> ISQ::speed = 0 [m], a length (m/s was meant)
+	{"Vehicle Example/SysML v2 Spec Annex A SimpleVehicleModel.sysml", "1264:46", "Bound features should have conforming types: the value is a quantity in metre"},
+}
+
+// withoutKnownMistakes drops the diagnostics knownExampleMistakes lists, and
+// fails if one of them is no longer reported.
+func withoutKnownMistakes(t *testing.T, diags []Diagnostic) []Diagnostic {
+	t.Helper()
+	seen := make([]bool, len(knownExampleMistakes))
+	var out []Diagnostic
+	for _, d := range diags {
+		known := false
+		for i, k := range knownExampleMistakes {
+			if strings.HasSuffix(filepath.ToSlash(d.File), "/"+k.file) && d.Span.Start.String() == k.at && strings.HasPrefix(d.Message, k.message) {
+				known, seen[i] = true, true
+			}
+		}
+		if !known {
+			out = append(out, d)
+		}
+	}
+	for i, k := range knownExampleMistakes {
+		if !seen[i] {
+			t.Errorf("%s:%s is no longer reported: remove it from knownExampleMistakes", k.file, k.at)
+		}
+	}
+	return out
+}
+
 // exampleDiagnostics checks every model with an extension under a directory as
 // one workspace and returns its diagnostics, resolution and validation.
 func exampleDiagnostics(t *testing.T, dir, ext string) (files int, diags []Diagnostic) {
@@ -64,6 +99,9 @@ func TestExampleModelsDiagnosticsRatchet(t *testing.T) {
 		{"../testdata/upstream/kerml/examples", ".kerml", 58, maxKerMLExampleDiagnostics},
 	} {
 		files, diags := exampleDiagnostics(t, c.dir, c.ext)
+		if c.ext == ".sysml" {
+			diags = withoutKnownMistakes(t, diags)
+		}
 		if files != c.files {
 			t.Errorf("%s: %d files, want %d", c.dir, files, c.files)
 		}

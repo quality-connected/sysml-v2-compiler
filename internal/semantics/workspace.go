@@ -54,6 +54,9 @@ type Workspace struct {
 	chains       map[[2]*el]*el // generated feature chains, by their two features
 	chainOf      map[*el][]*el  // the chaining features of a generated chain
 	gaps         map[string]int // things met that this resolver does not handle
+
+	quantityIndex     map[*el][]*el // library quantity value definitions by the unit type of their mRef
+	userQuantityIndex map[*el][]*el // the same for the user's files, for one validation
 }
 
 // NewWorkspace returns an empty workspace.

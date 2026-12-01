@@ -163,7 +163,11 @@ builds for `GOOS=js GOARCH=wasm`.
   library. `Materialize` writes them into the tree as elements marked
   `isImplied`; `sysmlc dump -implied` shows them.
 - **Validation:** `Workspace.Validate` and `sysmlc check` apply the structural
-  constraints of the specification; the rest are not checked yet.
+  constraints of the specification, and check that a value bound to a feature
+  (`= ...`) conforms to the feature's types when the value's type is certain from
+  the source: literals, a number in a unit (by the quantity types measured in
+  that unit), and references to features and feature chains. The other
+  constraints are not checked yet.
 - **Evaluation:** expressions over literals and values, arithmetic, comparison
   and boolean operators, calls of the model's own calculations, constraints,
   views and filters. Calls of library functions are mostly not evaluated (287
