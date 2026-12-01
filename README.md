@@ -97,6 +97,7 @@ go install github.com/quality-connected/sysml-v2-compiler/cmd/sysml-lsp@latest
 sysml-lsp                         # standard input and output
 sysml-lsp -listen 127.0.0.1:2087  # a TCP address; each connection gets a server of its own
 sysml-lsp -library-cache dir      # where the standard library files are written
+sysml-lsp -virtual-library        # send library files as sysml-library: URIs instead
 sysml-lsp -version
 ```
 
@@ -111,6 +112,13 @@ sysml-lsp -version
 
 The server loads every `.sysml` and `.kerml` file under the workspace folders,
 so names resolve across files, and the editor's unsaved buffers take precedence.
+Besides the standard requests, the server answers `sysml/libraryFiles` (the
+standard library's model files, each `{path, uri}`) and `sysml/libraryFile`
+(`{uri}` to `{path, text}`), so a client can list and show the library without
+reading it from disk; hover, go to definition and the outline work inside a
+library file, which stays read-only and is not added to the user's files when
+the client opens it.
+
 Point any LSP client at the command `sysml-lsp` for the file types `sysml`
 (`.sysml`) and `kerml` (`.kerml`). For a client that connects over a socket,
 such as a web editor through a proxy, use `-listen`.

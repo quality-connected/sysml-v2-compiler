@@ -192,3 +192,10 @@ const (
 	compEnumMember = 20
 	compStruct     = 22
 )
+
+// LibraryEntry is a standard library file in the reply to sysml/libraryFiles:
+// its path relative to the library root, and the URI the server names it by.
+type LibraryEntry struct {
+	Path string `json:"path"`
+	URI  string `json:"uri"`
+}

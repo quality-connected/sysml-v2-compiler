@@ -8,6 +8,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The language server answers `sysml/libraryFiles` and `sysml/libraryFile`, which
+  list the standard library's model files and give one's text, and hover, go to
+  definition and the outline now work inside a standard library file.
+  `sysml-lsp -virtual-library` sends library files as `sysml-library:` URIs for
+  a client that reads them that way.
 - `Workspace.Root(file)` gives the root of a document or a standard library
   file, by the name `FileOf` gives it, and `Workspace.ReferenceTarget(owner,
   property)` resolves a reference on demand, including one in the standard
@@ -33,6 +38,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A standard library file that the editor opened (after go to definition) was
+  added to the user's files as a second copy of the library, analysed on every
+  edit; it is now recognised as the library.
 - An assignment (`assign a := v`) now gets its implied relationships as the pilot
   gives them: the nested features of its target redefine `startingAt` and
   `accessedFeature`, the innermost also the feature assigned, and the value

@@ -31,6 +31,7 @@ import (
 	"log/slog"
 	"net/url"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -52,6 +53,7 @@ type Host struct {
 	mu       sync.Mutex
 	sessions map[*Session]struct{}
 	libDocs  map[string]*document
+	libURIs  map[string]string // the library files' URIs handed out, canonical, to their paths
 }
 
 // NewHost returns a host. See Options for the defaults.
@@ -77,7 +79,7 @@ func NewHost(opts Options) *Host {
 	if opts.LibraryURI == nil {
 		opts.LibraryURI = LibraryURI
 	}
-	h := &Host{opts: opts, log: opts.Logger, sessions: map[*Session]struct{}{}, libDocs: map[string]*document{}}
+	h := &Host{opts: opts, log: opts.Logger, sessions: map[*Session]struct{}{}, libDocs: map[string]*document{}, libURIs: map[string]string{}}
 	if h.log == nil {
 		h.log = slog.New(slog.DiscardHandler)
 	}
@@ -181,7 +183,43 @@ func (h *Host) libraryDoc(path string) *document {
 	d := &document{key: "library:" + path, uri: h.opts.LibraryURI(path), text: text, readOnly: true}
 	d.lineStarts()
 	h.libDocs[path] = d
+	h.libURIs[canonical(d.uri)] = path
 	return d
+}
+
+// libraryPathOf is the path of the standard library file a URI names: one made
+// by LibraryURI, or one this host has sent a client to.
+func (h *Host) libraryPathOf(uri string) (string, bool) {
+	if p, ok := LibraryPath(uri); ok {
+		if _, ok := library.Source(p); ok {
+			return p, true
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.libURIs[canonical(uri)]
+	return p, ok
+}
+
+// libraryEntries lists the model files of the standard library, in path order,
+// with the URI each is sent as.
+func (h *Host) libraryEntries() ([]LibraryEntry, error) {
+	srcs, err := library.Sources()
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for p := range srcs {
+		if _, err := sysml.LanguageOf(p); err == nil {
+			paths = append(paths, p)
+		}
+	}
+	sort.Strings(paths)
+	out := make([]LibraryEntry, 0, len(paths))
+	for _, p := range paths {
+		out = append(out, LibraryEntry{Path: p, URI: h.libraryDoc(p).uri})
+	}
+	return out, nil
 }
 
 // LibraryURI is the address of a standard library file, given its path

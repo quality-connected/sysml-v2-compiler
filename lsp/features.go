@@ -22,7 +22,7 @@ func (s *Session) withPosition(ctx context.Context, raw json.RawMessage, fn func
 		return nil, err
 	}
 	return s.withWorkspace(ctx, func() (any, error) {
-		d := s.snaps[canonical(p.TextDocument.URI)]
+		d := s.docAt(p.TextDocument.URI)
 		if d == nil {
 			return nil, nil
 		}
@@ -30,37 +30,43 @@ func (s *Session) withPosition(ctx context.Context, raw json.RawMessage, fn func
 	})
 }
 
-// root is the tree of a document in the workspace.
-func (s *Session) root(d *document) *sysml.Element {
-	for _, doc := range s.ws.Documents() {
-		if doc.Name == d.key {
-			return doc.Root
-		}
+// docAt is the document a URI names: one of the session's, or a standard
+// library file.
+func (s *Session) docAt(uri string) *document {
+	if d := s.snaps[canonical(uri)]; d != nil {
+		return d
+	}
+	if path, ok := s.h.libraryPathOf(uri); ok {
+		return s.h.libraryDoc(path)
 	}
 	return nil
 }
+
+// root is the tree of a document in the workspace, a standard library file's
+// included.
+func (s *Session) root(d *document) *sysml.Element { return s.ws.Root(d.key) }
 
 func contains(sp sysml.Span, offset int) bool {
 	return sp.Start.Offset <= offset && offset <= sp.End.Offset
 }
 
 // refAt finds the reference written at an offset: the narrowest if several
-// overlap.
-func refAt(root *sysml.Element, offset int) *sysml.Ref {
-	var best *sysml.Ref
+// overlap. It also gives the element that holds it and the property it is held
+// under.
+func refAt(root *sysml.Element, offset int) (r *sysml.Ref, owner *sysml.Element, property string) {
 	root.Walk(func(e *sysml.Element) {
 		if !e.Generated && !contains(e.Span, offset) {
 			return
 		}
 		for _, p := range e.Props {
-			if r, ok := p.Value.(*sysml.Ref); ok && r.Name != "" && contains(r.Span, offset) {
-				if best == nil || r.Span.End.Offset-r.Span.Start.Offset < best.Span.End.Offset-best.Span.Start.Offset {
-					best = r
+			if x, ok := p.Value.(*sysml.Ref); ok && x.Name != "" && contains(x.Span, offset) {
+				if r == nil || x.Span.End.Offset-x.Span.Start.Offset < r.Span.End.Offset-r.Span.Start.Offset {
+					r, owner, property = x, e, p.Name
 				}
 			}
 		}
 	})
-	return best
+	return r, owner, property
 }
 
 // declAt finds the named element whose declaration is at an offset: the
@@ -89,8 +95,12 @@ func (s *Session) target(d *document, offset int) (*sysml.Element, *sysml.Ref) {
 	if root == nil {
 		return nil, nil
 	}
-	if r := refAt(root, offset); r != nil {
-		return r.Target, r
+	if r, owner, property := refAt(root, offset); r != nil {
+		if r.Target != nil {
+			return r.Target, r
+		}
+		// a reference in the standard library, which is resolved on demand
+		return s.ws.ReferenceTarget(owner, property), r
 	}
 	return s.declAt(d, root, offset), nil
 }
@@ -235,7 +245,7 @@ func (s *Session) references(ctx context.Context, raw json.RawMessage) (any, err
 		return nil, err
 	}
 	return s.withWorkspace(ctx, func() (any, error) {
-		d := s.snaps[canonical(p.TextDocument.URI)]
+		d := s.docAt(p.TextDocument.URI)
 		if d == nil {
 			return nil, nil
 		}
@@ -275,7 +285,7 @@ func (s *Session) rename(ctx context.Context, raw json.RawMessage) (any, error) 
 		return nil, err
 	}
 	return s.withWorkspace(ctx, func() (any, error) {
-		d := s.snaps[canonical(p.TextDocument.URI)]
+		d := s.docAt(p.TextDocument.URI)
 		if d == nil {
 			return nil, nil
 		}
@@ -359,7 +369,7 @@ func (s *Session) documentSymbol(ctx context.Context, raw json.RawMessage) (any,
 		return nil, err
 	}
 	return s.withWorkspace(ctx, func() (any, error) {
-		d := s.snaps[canonical(p.TextDocument.URI)]
+		d := s.docAt(p.TextDocument.URI)
 		if d == nil || s.root(d) == nil {
 			return []DocumentSymbol{}, nil
 		}

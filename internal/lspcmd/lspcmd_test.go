@@ -105,3 +105,55 @@ func TestLSPServesOverTCP(t *testing.T) {
 		t.Errorf("serveTCP returned %d", st)
 	}
 }
+
+func TestVirtualLibraryAddressesAreSentForGoToDefinition(t *testing.T) {
+	dir := t.TempDir()
+	const text = "package Garage {\n    part car : Parts::Part;\n}\n"
+	model := filepath.Join(dir, "garage.sysml")
+	if err := os.WriteFile(model, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	uri := "file://" + filepath.ToSlash(model)
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	done := make(chan int, 1)
+	go func() {
+		done <- Run("sysml-lsp", []string{"-virtual-library"}, inR, outW, io.Discard)
+		outW.Close()
+	}()
+	io.WriteString(inW, frame(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":null,"capabilities":{}}}`)+
+		frame(`{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"`+uri+`","languageId":"sysml","version":1,"text":"package Garage {\n    part car : Parts::Part;\n}\n"}}}`)+
+		frame(`{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"`+uri+`"},"position":{"line":1,"character":23}}}`))
+	r := bufio.NewReader(outR)
+	var reply string
+	for reply == "" {
+		length := 0
+		for {
+			line, err := r.ReadString('\n')
+			if err != nil {
+				t.Fatalf("reading: %v", err)
+			}
+			if line = strings.TrimRight(line, "\r\n"); line == "" {
+				break
+			}
+			if v, ok := strings.CutPrefix(line, "Content-Length: "); ok {
+				length, _ = strconv.Atoi(v)
+			}
+		}
+		body := make([]byte, length)
+		if _, err := io.ReadFull(r, body); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(body), `"id":2`) {
+			reply = string(body)
+		}
+	}
+	io.WriteString(inW, frame(`{"jsonrpc":"2.0","id":3,"method":"shutdown"}`)+frame(`{"jsonrpc":"2.0","method":"exit"}`))
+	go io.Copy(io.Discard, r)
+	if status := <-done; status != 0 {
+		t.Errorf("status %d", status)
+	}
+	if !strings.Contains(reply, `"uri":"sysml-library:///Systems%20Library/Parts.sysml"`) {
+		t.Errorf("no sysml-library URI in the definition reply: %s", reply)
+	}
+}
