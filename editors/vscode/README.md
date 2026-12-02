@@ -10,8 +10,11 @@ language server:
 - outline, workspace symbol search, and completion of names and keywords;
 - syntax highlighting.
 
-The server loads every `.sysml` and `.kerml` file under the workspace folders, so
-names resolve across files; unsaved editor buffers take precedence.
+The server loads the `.sysml` and `.kerml` files under the workspace folders, so
+names resolve across files; unsaved editor buffers take precedence. It skips
+build output (`target`, `build`, `out`, `dist`, `node_modules`, dot-directories)
+and loads at most 2000 files and 8 MiB. When it leaves files out it says so in
+the *SysML Language Server* output channel.
 
 ## SysML Library view
 

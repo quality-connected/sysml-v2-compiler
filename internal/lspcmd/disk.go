@@ -6,11 +6,13 @@ import (
 	"bytes"
 	"context"
 	"io/fs"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/quality-connected/sysml-v2-compiler/lsp"
 	"github.com/quality-connected/sysml-v2-compiler/sysml"
@@ -24,39 +26,76 @@ import (
 func options(cacheDir string) lsp.Options {
 	return lsp.Options{
 		MaxDocuments: -1, MaxBytes: -1, MaxInFlight: -1, Concurrency: -1,
-		FailOnPanic: false,
-		Files:       diskFiles{},
-		LibraryURI:  (&libraryCache{dir: cacheDir}).uri,
+		FailOnPanic:    false,
+		ResolveTimeout: resolveBudget,
+		Files:          diskFiles{maxFiles: maxFolderFiles, maxBytes: maxFolderBytes},
+		LibraryURI:     (&libraryCache{dir: cacheDir}).uri,
 	}
 }
 
-// diskFiles reads the model files of the folders the editor names.
-type diskFiles struct{}
+// The most an editor's folders may add to a session, all folders together.
+// Every edit analyses all of it again, at about two seconds for each megabyte
+// of a large workspace, and the files the client opens are analysed whatever
+// these say.
+const (
+	maxFolderFiles = 2000
+	maxFolderBytes = 8 << 20
+)
 
-func (diskFiles) List(_ context.Context, folders []string) []lsp.File {
+// resolveBudget is how long one analysis may take before it is abandoned and
+// the client is told.
+const resolveBudget = time.Minute
+
+// skippedDirs are directories of build output and dependencies, whose model
+// files are copies. Directories whose names start with a dot are skipped too.
+var skippedDirs = map[string]bool{"node_modules": true, "target": true, "build": true, "out": true, "dist": true}
+
+// diskFiles reads the model files of the folders the editor names, up to a
+// number of files and of bytes.
+type diskFiles struct {
+	log                *slog.Logger
+	maxFiles, maxBytes int
+}
+
+func (d diskFiles) List(ctx context.Context, folders []string) []lsp.File {
 	var out []lsp.File
+	size, left := 0, 0
 	for _, f := range folders {
 		folder := uriToPath(f)
-		n := 0
-		filepath.WalkDir(folder, func(p string, d fs.DirEntry, err error) error {
+		filepath.WalkDir(folder, func(p string, e fs.DirEntry, err error) error {
+			if ctx.Err() != nil {
+				return filepath.SkipAll
+			}
 			if err != nil {
 				return nil
 			}
-			if d.IsDir() {
-				if p != folder && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules") {
+			if e.IsDir() {
+				if p != folder && (strings.HasPrefix(e.Name(), ".") || skippedDirs[e.Name()]) {
 					return filepath.SkipDir
 				}
 				return nil
 			}
-			if _, err := sysml.LanguageOf(p); err != nil || n >= 5000 {
+			if _, err := sysml.LanguageOf(p); err != nil {
+				return nil
+			}
+			info, err := e.Info()
+			if err != nil {
+				return nil
+			}
+			if len(out) >= d.maxFiles || size+int(info.Size()) > d.maxBytes {
+				left++
 				return nil
 			}
 			if b, err := os.ReadFile(p); err == nil {
 				out = append(out, lsp.File{URI: pathToURI(p), Text: string(b)})
-				n++
+				size += len(b)
 			}
 			return nil
 		})
+	}
+	if left > 0 && d.log != nil {
+		d.log.Warn("the workspace is too large to load whole: names declared only in the files left out will not resolve",
+			"loaded", len(out), "leftOut", left, "maxFiles", d.maxFiles, "maxBytes", d.maxBytes)
 	}
 	return out
 }
