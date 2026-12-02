@@ -43,6 +43,7 @@ func Run(name string, args []string, in io.Reader, stdout, stderr io.Writer) int
 		opts.LibraryURI = nil // lsp.LibraryURI: sysml-library:///<path>
 	}
 	opts.Logger = slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	opts.Files = diskFiles{log: opts.Logger, maxFiles: maxFolderFiles, maxBytes: maxFolderBytes}
 	// Over standard input and output there is one client, and the process ends
 	// with it. A server on a TCP address outlives its connections.
 	life := newLifetime(os.Exit)

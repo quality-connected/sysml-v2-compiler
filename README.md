@@ -110,8 +110,14 @@ sysml-lsp -version
 - outline (document symbols), workspace symbol search, and completion of names
   in scope, qualified names after `::`, and keywords.
 
-The server loads every `.sysml` and `.kerml` file under the workspace folders,
+The server loads the `.sysml` and `.kerml` files under the workspace folders,
 so names resolve across files, and the editor's unsaved buffers take precedence.
+It skips directories of build output and dependencies (`target`, `build`, `out`,
+`dist`, `node_modules`, and names starting with a dot) and loads at most 2000
+files and 8 MiB; what it leaves out it reports in its log, and the files open in
+the editor are always analysed. An analysis that takes more than a minute is
+abandoned, and each open file says so. `sysml-lsp` exits when its input ends or
+the editor's process is gone.
 Besides the standard requests, the server answers `sysml/libraryFiles` (the
 standard library's model files, each `{path, uri}`) and `sysml/libraryFile`
 (`{uri}` to `{path, text}`), so a client can list and show the library without

@@ -8,7 +8,7 @@
 // With -listen each connection gets a server of its own. The standard library's
 // files, which go to definition opens, are written to the user's cache
 // directory, or to -library-cache; with -virtual-library they are sent as
-// sysml-library: URIs instead, for a client that reads them from the server. The server loads every .sysml and .kerml
+// sysml-library: URIs instead, for a client that reads them from the server. The server loads the .sysml and .kerml
 // file under the folders the editor names, and the editor's unsaved buffers
 // take precedence. sysmlc lsp runs the same server.
 package main

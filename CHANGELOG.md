@@ -6,7 +6,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- `sysml-lsp` and `sysmlc lsp` no longer load model files under `target`,
+  `build`, `out` or `dist` directories, load at most 2000 files and 8 MiB from
+  the workspace folders (logging how many they leave out), and abandon an
+  analysis after a minute. The `lsp` package's defaults are unchanged.
+
+### Added
+
+- `lsp.Options.ClientProcess` is told the process ID a client names in
+  `initialize`.
+
 ### Fixed
+
+- `sysml-lsp` and `sysmlc lsp`, serving on standard input and output, could stay
+  running at full CPU after their editor had gone. They now exit within a few
+  seconds of their input ending or the editor's process disappearing.
 
 - Resolving a large workspace could run without finishing. Unnamed top-level
   features whose types or redefinitions do not resolve made global name lookup
