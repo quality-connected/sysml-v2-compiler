@@ -179,6 +179,9 @@ func (s *Session) request(ctx context.Context, m *message, fn func(context.Conte
 func (s *Session) initialize(ctx context.Context, raw json.RawMessage) (any, error) {
 	var p initializeParams
 	json.Unmarshal(raw, &p)
+	if f := s.h.opts.ClientProcess; f != nil && p.ProcessID > 0 {
+		f(p.ProcessID)
+	}
 	if files := s.h.opts.Files; files != nil {
 		var folders []string
 		for _, f := range p.WorkspaceFolders {

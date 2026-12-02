@@ -43,6 +43,13 @@ func Run(name string, args []string, in io.Reader, stdout, stderr io.Writer) int
 		opts.LibraryURI = nil // lsp.LibraryURI: sysml-library:///<path>
 	}
 	opts.Logger = slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	// Over standard input and output there is one client, and the process ends
+	// with it. A server on a TCP address outlives its connections.
+	life := newLifetime(os.Exit)
+	defer life.finished()
+	if *listen == "" {
+		opts.ClientProcess = life.watchProcess
+	}
 	host := lsp.NewHost(opts)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -58,7 +65,7 @@ func Run(name string, args []string, in io.Reader, stdout, stderr io.Writer) int
 	if err := host.Serve(ctx, struct {
 		io.Reader
 		io.Writer
-	}{in, stdout}); err != nil && ctx.Err() == nil {
+	}{life.input(in), stdout}); err != nil && ctx.Err() == nil {
 		fmt.Fprintf(stderr, "%s: %v\n", name, err)
 		return 1
 	}
