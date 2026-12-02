@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"runtime"
 	"strings"
@@ -375,5 +376,56 @@ func TestAnalysisThatRunsOutOfTimeIsAbandonedAndNotRetried(t *testing.T) {
 	defer mu.Unlock()
 	if len(infos) < 2 || !infos[0].TimedOut || infos[len(infos)-1].TimedOut {
 		t.Errorf("resolutions: %+v", infos)
+	}
+}
+
+// A client that goes away while its documents are being resolved ends the
+// session promptly: the resolution is stopped where it is, not at its end.
+func TestTheSessionEndsPromptlyWhenTheInputEndsDuringAResolution(t *testing.T) {
+	entered := make(chan struct{})
+	var once sync.Once
+	cancelled := make(chan bool, 10)
+	h := NewHost(Options{Debounce: time.Millisecond, MaxDocuments: -1, MaxBytes: -1, Hooks: Hooks{
+		Resolved: func(_ SessionInfo, ri ResolveInfo) {
+			if ri.Documents > 0 {
+				cancelled <- ri.Cancelled
+			}
+		},
+	}})
+	h.beforeResolve = func(s *Session) {
+		if len(s.snaps) > 0 {
+			once.Do(func() { close(entered) })
+		}
+	}
+	c := startOn(t, h, func(s *Session) {
+		for i := range 1500 {
+			text := fmt.Sprintf("package P%d { private import P%d::*; part def D%d; part a : D%d; part b : Missing%d; }", i, (i+1499)%1500, i, (i+1499)%1500, i)
+			if err := s.SetDocument(fmt.Sprintf("file:///work/f%d.sysml", i), text, sysml.SysML); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	c.initialize()
+	select {
+	case <-entered:
+	case <-time.After(60 * time.Second):
+		t.Fatal("the resolution did not start")
+	}
+	time.Sleep(50 * time.Millisecond) // well into resolving 1500 documents
+	start := time.Now()
+	c.in.Close()
+	select {
+	case <-c.done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the session did not end")
+	}
+	t.Logf("ended %v after the input did", time.Since(start))
+	select {
+	case was := <-cancelled:
+		if !was {
+			t.Error("the resolution had finished before the input ended, so nothing was tested")
+		}
+	default:
+		t.Error("no resolution was reported")
 	}
 }

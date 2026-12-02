@@ -53,6 +53,11 @@ type Options struct {
 	// its path relative to the library root. Default: LibraryURI, an address
 	// that no file system holds; the client has to fetch the text itself.
 	LibraryURI func(path string) string
+
+	// ClientProcess, if not nil, is called when a client names its process in
+	// initialize, so that a program serving one client as its subprocess can
+	// stop when that process is gone. It must not block.
+	ClientProcess func(pid int)
 }
 
 // Hooks observe a host. Each may be nil, and is called from the goroutine that

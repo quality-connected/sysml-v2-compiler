@@ -74,6 +74,7 @@ type publishDiagnosticsParams struct {
 }
 
 type initializeParams struct {
+	ProcessID        int    `json:"processId"`
 	RootURI          string `json:"rootUri"`
 	WorkspaceFolders []struct {
 		URI string `json:"uri"`
