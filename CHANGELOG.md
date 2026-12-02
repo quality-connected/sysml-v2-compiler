@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-02
+
 ### Changed
 
 - `sysml-lsp` and `sysmlc lsp` no longer load model files under `target`,
@@ -23,7 +25,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `sysml-lsp` and `sysmlc lsp`, serving on standard input and output, could stay
   running at full CPU after their editor had gone. They now exit within a few
   seconds of their input ending or the editor's process disappearing.
-
 - Resolving a large workspace could run without finishing. Unnamed top-level
   features whose types or redefinitions do not resolve made global name lookup
   recurse through all of them (25 small files were enough), and every lookup that
