@@ -153,8 +153,9 @@ func (w *Workspace) quantityTypes(unitArg *el) ([]*el, string) {
 
 // quantitiesMeasuredIn are the quantity value definitions that redefine mRef
 // with a unit type (ISQ::DurationValue, whose mRef is a DurationUnit): the
-// library's, indexed once for the workspace, and the user's, indexed again for
-// each validation since the user's files change.
+// library's, indexed once for the workspace, and the user's, indexed again when
+// the files change. (A workspace is validated one document at a time, so
+// indexing for each call was quadratic in the number of files.)
 func (w *Workspace) quantitiesMeasuredIn(unitType *el) []*el {
 	if w.quantityIndex == nil {
 		w.quantityIndex = w.indexQuantities(true)

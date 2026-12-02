@@ -283,10 +283,9 @@ func (w *Workspace) Resolve() []Diagnostic {
 }
 
 // ResolveContext is Resolve that gives up when ctx is done, and returns its
-// error with no diagnostics. A workspace is not corrupted by it, but what it
-// computed on the way may reflect the references left unresolved, so the next
-// step after a cancellation should be Replace or Remove of a document (the
-// edit that made the result obsolete), then Resolve.
+// error with no diagnostics. It gives up promptly, even part way through
+// finding one name, and forgets what it had computed, so a later Resolve starts
+// again from the documents.
 func (w *Workspace) ResolveContext(ctx context.Context) ([]Diagnostic, error) {
 	w.annotated = nil
 	if !w.w.ResolveWithin(done(ctx)) {

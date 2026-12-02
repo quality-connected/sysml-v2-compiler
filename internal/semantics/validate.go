@@ -35,8 +35,12 @@ func (w *Workspace) Validate(roots ...*el) []Issue { return w.ValidateWithin(nil
 
 // ValidateWithin is Validate that stops looking when stop returns true, which it
 // asks as it goes; what it returns is then incomplete.
-func (w *Workspace) ValidateWithin(stop func() bool, roots ...*el) []Issue {
-	w.userQuantityIndex = nil // the user's files may have changed since the last validation
+func (w *Workspace) ValidateWithin(stop func() bool, roots ...*el) (issues []Issue) {
+	w.interruptible(stop, func() { issues = w.validate(stop, roots...) })
+	return issues
+}
+
+func (w *Workspace) validate(stop func() bool, roots ...*el) []Issue {
 	var out []Issue
 	for _, root := range roots {
 		root.Walk(func(e *el) {

@@ -25,8 +25,8 @@ func (w *Workspace) isLibrary(root *el) bool {
 func (w *Workspace) Resolve() { w.resolve(false, nil) }
 
 // ResolveWithin is Resolve that gives up when stop returns true, which it asks
-// as it goes. It reports whether it finished. Giving up leaves each reference
-// resolved or untouched, so calling Resolve again completes the work.
+// as it goes, deep in a lookup too. It reports whether it finished. Giving up
+// there forgets what had been resolved, so calling Resolve again does the work.
 func (w *Workspace) ResolveWithin(stop func() bool) bool { return w.resolve(false, stop) }
 
 // ResolveAll is Resolve for every file, the standard library included.
@@ -36,6 +36,11 @@ func (w *Workspace) ResolveAll() {
 }
 
 func (w *Workspace) resolve(includeLibrary bool, stop func() bool) bool {
+	finished := false
+	return w.interruptible(stop, func() { finished = w.resolveRoots(includeLibrary, stop) }) && finished
+}
+
+func (w *Workspace) resolveRoots(includeLibrary bool, stop func() bool) bool {
 	halted := func() bool { return stop != nil && stop() }
 	w.metaIndex = nil // the targets of the annotations it indexes change
 	var roots []*el

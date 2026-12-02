@@ -6,6 +6,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Resolving a large workspace could run without finishing. Unnamed top-level
+  features whose types or redefinitions do not resolve made global name lookup
+  recurse through all of them (25 small files were enough), and every lookup that
+  reached the global scope looked through every file. A checkout of Eclipse
+  SysON (5,000 files) that did not finish now resolves in about 7 s and validates
+  in about 12 s.
+- `ResolveContext` and `ValidateContext` now give up promptly when their context
+  ends, also part way through finding one name; before, the context was asked
+  only between elements.
+- Validation indexed the user's quantity types again for each document, which
+  was quadratic in the number of documents (since 0.21.0).
+
 ## [0.21.0] - 2026-12-01
 
 ### Added

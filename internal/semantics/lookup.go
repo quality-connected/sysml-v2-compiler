@@ -8,6 +8,8 @@
 package semantics
 
 import (
+	"slices"
+	"sort"
 	"strings"
 
 	"github.com/quality-connected/sysml-v2-compiler/internal/model"
@@ -281,17 +283,131 @@ func splitName(s string) []string {
 }
 
 // global looks a simple name up among the public members of the root
-// namespaces.
+// namespaces, in the order of the roots. A workspace can have thousands of
+// roots, so their members are indexed by name once (see globalIndex): looking
+// through all of them on every lookup that reaches the global scope made
+// resolution quadratic in the number of files.
 func (w *Workspace) global(name string) []*el {
-	var out []*el
-	for _, r := range w.roots {
-		for _, m := range w.ownedMemberships(r) {
-			if w.visibility(m) == "public" {
-				out = append(out, m)
+	idx := w.globalIndex()
+	w.nameDerived(idx)
+	found := idx.named[name]
+	out := make([]*el, len(found))
+	for i, m := range found {
+		out[i] = m.mem
+	}
+	return w.removeRedefined(out)
+}
+
+// nameDerived adds to the index the members that are named for another element,
+// once for the index, in passes until a pass names no more. Finding what one of
+// them redefines looks names up in the global scope, so a lookup made while
+// they are being named sees the names known so far, and counts as cut so that
+// what it fails to find is not remembered. (Naming each of them afresh on every
+// lookup recursed through all the others, and did not finish.)
+func (w *Workspace) nameDerived(idx *rootIndex) {
+	if idx.naming {
+		w.cut++
+		return
+	}
+	idx.naming = true
+	defer func() { idx.naming = false }()
+	for progress := true; progress && len(idx.derived) > 0; {
+		progress = false
+		var rest []rootMember
+		for _, d := range idx.derived {
+			given := w.names(d.mem)
+			if len(given) == 0 {
+				rest = append(rest, d)
+				continue
+			}
+			progress = true
+			idx.add(d, given)
+		}
+		idx.derived = rest
+	}
+	idx.derived = nil // what is left has no name
+}
+
+// add files a member under the names it gives, keeping each list in the order
+// of the roots, which decides what a name that several give refers to.
+func (idx *rootIndex) add(m rootMember, given []string) {
+names:
+	for i, n := range given {
+		if n == "" {
+			continue
+		}
+		for _, p := range given[:i] {
+			if p == n {
+				continue names // a membership is listed once under a name
 			}
 		}
+		at := sort.Search(len(idx.named[n]), func(k int) bool { return idx.named[n][k].order > m.order })
+		idx.named[n] = slices.Insert(idx.named[n], at, m)
 	}
-	return w.named(out, name)
+}
+
+// A rootMember is a public membership of a root namespace and its place among
+// all of them.
+type rootMember struct {
+	mem   *el
+	order int
+}
+
+// rootIndex is the public members of the root namespaces by the names they
+// give.
+type rootIndex struct {
+	named   map[string][]rootMember // by a name written in the source
+	derived []rootMember            // members named for what they redefine or perform, not yet filed
+	naming  bool                    // nameDerived is filing them
+}
+
+// globalIndex indexes the roots' members. Building it resolves nothing, so it
+// cannot be entered again while it is built: a member's names are the ones
+// written, except for an unnamed feature that takes its name from another
+// element, which is set aside. (A top-level feature has no owning type, so it
+// has no implied redefinition to be named by; see effectiveNames.)
+func (w *Workspace) globalIndex() *rootIndex {
+	if w.rootIdx != nil {
+		return w.rootIdx
+	}
+	idx := &rootIndex{named: map[string][]rootMember{}}
+	order := 0
+	for _, r := range w.roots {
+		for _, m := range r.Children("ownedRelationship") {
+			if !m.IsA("Membership") || w.visibility(m) != "public" {
+				continue
+			}
+			order++
+			var short, name string
+			if o := w.ownedRelated(m); len(o) > 0 {
+				e := o[0]
+				short, name = e.Text("declaredShortName"), e.Text("declaredName")
+				if short == "" && name == "" && namedForAnother(m, e) {
+					idx.derived = append(idx.derived, rootMember{m, order})
+					continue
+				}
+			}
+			idx.add(rootMember{m, order}, []string{short, name, m.Text("memberShortName"), m.Text("memberName")})
+		}
+	}
+	w.rootIdx = idx
+	return idx
+}
+
+// namedForAnother reports whether an unnamed element takes a name from another
+// one, as effectiveNames has it: a feature that redefines, or a performed
+// action or variant that references.
+func namedForAnother(mem, e *el) bool {
+	if !e.IsA("Feature") {
+		return false
+	}
+	references := mem.IsA("VariantMembership") || e.IsA("PerformActionUsage")
+	for _, r := range e.Children("ownedRelationship") {
+		if r.IsA("Redefinition") || references && r.IsA("ReferenceSubsetting") {
+			return true
+		}
+	}
+	return false
 }
 
 // resolveLocal searches the namespace, then outward through the containing
@@ -652,6 +768,7 @@ func (w *Workspace) target(owner *el, role string, ref *model.Ref) *el {
 	if w.done[ref] {
 		return w.memo[ref]
 	}
+	w.checkStop()
 	if w.busy[ref] {
 		w.cut++
 		return nil

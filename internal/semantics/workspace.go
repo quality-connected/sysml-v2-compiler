@@ -56,7 +56,10 @@ type Workspace struct {
 	gaps         map[string]int // things met that this resolver does not handle
 
 	quantityIndex     map[*el][]*el // library quantity value definitions by the unit type of their mRef
-	userQuantityIndex map[*el][]*el // the same for the user's files, for one validation
+	userQuantityIndex map[*el][]*el // the same for the user's files, until the files change
+
+	rootIdx *rootIndex  // the root namespaces' members by name; nil when the roots have changed
+	stop    func() bool // whether the work in progress should give up; see interruptible
 }
 
 // NewWorkspace returns an empty workspace.
@@ -73,7 +76,13 @@ func NewWorkspace() *Workspace {
 // Add puts a file's root Namespace in the workspace.
 func (w *Workspace) Add(root *el) {
 	w.roots = append(w.roots, root)
-	w.metaIndex = nil
+	w.rootsChanged()
+}
+
+// rootsChanged forgets what was indexed across the files, after one is added or
+// removed.
+func (w *Workspace) rootsChanged() {
+	w.metaIndex, w.rootIdx, w.userQuantityIndex = nil, nil, nil
 }
 
 // Gaps reports the situations the resolver met and does not yet handle, by
@@ -254,10 +263,16 @@ func (w *Workspace) effectiveNames(e *el) (short, name string) {
 				short, name = w.effectiveNames(g)
 			}
 		}
-	} else {
+	} else if w.featureOwningType(e) != nil {
 		// the namingFeature is the first ownedRedefinition, which in the
 		// pilot includes the ones the transformation adds: an unnamed return
-		// parameter is named for the result it implicitly redefines
+		// parameter is named for the result it implicitly redefines.
+		//
+		// Only a feature of a type has implied redefinitions. Asking for those
+		// of a feature of a package or a file would find none, and finding that
+		// out resolves its types by name, which looks at the names of every
+		// top-level feature again: with a few hundred unnamed top-level usages
+		// in a workspace that did not finish.
 		w.naming++
 		implied := w.implicit(e)
 		w.naming--
@@ -467,7 +482,7 @@ func (w *Workspace) AddLibrary() error {
 		w.roots = append(w.roots, root)
 		w.files[root] = "library:" + paths[i]
 	}
-	w.metaIndex = nil
+	w.rootsChanged()
 	w.sharedLibrary = true
 	return nil
 }
@@ -500,11 +515,7 @@ func (w *Workspace) privateLibrary() error {
 		w.files[root] = "library:" + f.Path
 	}
 	w.roots = roots
-	fresh := NewWorkspace()
-	w.memo, w.done, w.busy, w.effNames, w.libCache = fresh.memo, fresh.done, fresh.busy, fresh.effNames, fresh.libCache
-	w.genMemo, w.nameMemo, w.specMemo, w.featsMemo, w.ownedIdx, w.materialized, w.relsMemo, w.featMemo = fresh.genMemo, fresh.nameMemo, fresh.specMemo, fresh.featsMemo, fresh.ownedIdx, fresh.materialized, fresh.relsMemo, fresh.featMemo
-	w.snapshots, w.featBusy, w.implMemo, w.implBusy, w.chains, w.chainOf = fresh.snapshots, fresh.featBusy, fresh.implMemo, fresh.implBusy, fresh.chains, fresh.chainOf
-	w.metaIndex = nil
+	w.resetCaches()
 	w.sharedLibrary = false
 	return nil
 }
@@ -522,7 +533,7 @@ func (w *Workspace) Remove(root *el) {
 		}
 	}
 	w.roots = kept
-	w.metaIndex = nil
+	w.rootsChanged()
 	// the elements and references whose results are to be forgotten
 	user := map[*el]bool{}
 	var refs []*model.Ref
