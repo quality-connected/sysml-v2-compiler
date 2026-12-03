@@ -1,8 +1,8 @@
 {
-  "name": "sysml-v2",
-  "displayName": "SysML v2",
+  "name": "sysml-v2-language-support",
+  "displayName": "SysML v2 Language Support by Quality Connected",
   "description": "SysML v2 and KerML language support: diagnostics, hover, go to definition, references, rename, outline and completion.",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "publisher": "quality-connected",
   "license": "EPL-2.0",
   "repository": {

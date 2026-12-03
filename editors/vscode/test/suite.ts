@@ -76,7 +76,7 @@ async function libraryFromGoToDefinition(): Promise<void> {
 }
 
 async function libraryView(): Promise<void> {
-  const ext = vscode.extensions.getExtension<Api>("quality-connected.sysml-v2");
+  const ext = vscode.extensions.getExtension<Api>("quality-connected.sysml-v2-language-support");
   assert.ok(ext, "the extension is not loaded");
   const view = ext.exports.libraryView;
   const label = (n: Node) => {
