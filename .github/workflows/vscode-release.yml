@@ -91,47 +91,33 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/*.vsix --verify-tag --title "$GITHUB_REF_NAME" \
             --notes "The VS Code extension, packaged for each platform. See CHANGELOG.md for what changed."
 
-  # Publishes to the Marketplace when the "marketplace" environment has the
-  # secret VSCE_PAT: a personal access token with the Marketplace "Manage" scope
-  # for the publisher. Without it the job says so and succeeds, so a tag still
-  # gives a complete GitHub Release.
+  # Publishes to the Marketplace by trusted publishing: no stored token. The
+  # publisher's Trusted Publishing policy names this repository, this workflow
+  # file and the "marketplace" environment, so renaming any of them means
+  # updating the policy too.
   publish:
     if: startsWith(github.ref, 'refs/tags/vscode-v')
     needs: release
     runs-on: ubuntu-latest
     environment: marketplace
-    env:
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+    permissions:
+      contents: read
+      id-token: write
     defaults:
       run:
         working-directory: editors/vscode
     steps:
-      - name: Marketplace token
-        id: token
-        working-directory: .
-        run: |
-          if [ -n "$VSCE_PAT" ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "VSCE_PAT is not set, so nothing is published to the Marketplace. The GitHub Release has the packages."
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.token.outputs.present == 'true'
-        uses: actions/checkout@v7
-      - if: steps.token.outputs.present == 'true'
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: editors/vscode/package-lock.json
-      - if: steps.token.outputs.present == 'true'
-        run: npm ci
-      - if: steps.token.outputs.present == 'true'
-        uses: actions/download-artifact@v8
+      - run: npm ci
+      - uses: actions/download-artifact@v8
         with:
           pattern: vsix-*
           path: editors/vscode/dist
           merge-multiple: true
-      - if: steps.token.outputs.present == 'true'
-        name: Publish
-        run: npx vsce publish --packagePath dist/*.vsix
+      - name: Publish
+        run: npx vsce publish --oidc --skip-duplicate --packagePath dist/*.vsix
