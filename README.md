@@ -165,7 +165,7 @@ builds for `GOOS=js GOARCH=wasm`.
 - **Implied relationships:** the default supertypes, cross features, featuring
   types and binding connectors the specification adds are computed on request
   (`ImpliedGeneralizations`, `ImpliedFeaturingTypes`, `ImpliedBindings`,
-  `sysmlc implied`) and match the pilot for 99.80% of the 99,685 in the standard
+  `sysmlc implied`) and match the pilot for 99.86% of the 99,685 in the standard
   library. `Materialize` writes them into the tree as elements marked
   `isImplied`; `sysmlc dump -implied` shows them.
 - **Validation:** `Workspace.Validate` and `sysmlc check` apply the structural
@@ -177,24 +177,24 @@ builds for `GOOS=js GOARCH=wasm`.
 - **Evaluation:** expressions over literals and values, arithmetic, comparison
   and boolean operators, calls of the model's own calculations, constraints,
   views and filters. Calls of library functions are mostly not evaluated (287
-  of the library's 394 functions have no body), and units are not converted.
-- **Known gaps:** a few names in the release's example models do not resolve
-  (checked together, the pilot's own examples report 20 diagnostics for SysML
-  and 28 for KerML; each cause is an open issue), and there are no typed
-  accessors per metaclass.
+  of the library's 394 functions have no body).
+- **Known gaps:** the release's example models resolve, and validation reports
+  three diagnostics in the SysML ones, one of which may be a false positive
+  ([#46](https://github.com/quality-connected/sysml-v2-compiler/issues/46)).
+  There are no typed accessors per metaclass.
 
 ## Status
 
 The work that remains is tracked as [GitHub issues](https://github.com/quality-connected/sysml-v2-compiler/issues):
-the open resolver gaps, the validation constraints not yet checked, unit
-conversion, and the example models' diagnostics. Releases and what changed in
-each are in [CHANGELOG.md](CHANGELOG.md).
+the remaining differences from the pilot, behaviour rules not yet confirmed
+against it, and the validation constraints not yet checked. Releases and what
+changed in each are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Conformance
 
 The tests compare against the pilot implementation's XMI for the standard
 library (pinned in `UPSTREAM`): all 94 library files match structurally
-exactly, and 19,115 of the 19,119 name references (99.98%) resolve to the same
+exactly, and 19,116 of the 19,119 name references (99.98%) resolve to the same
 element the pilot chooses. The remaining differences are listed and ratcheted in
 `internal/conformance`. The XMI files (25 MB and 120 MB) are fetched by
 `tools/fetch-oracle.sh` into `.oracle/`; tests that need them skip when absent
