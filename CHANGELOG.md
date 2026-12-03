@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - VS Code extension releases are published to the Marketplace by trusted
   publishing instead of with a stored token.
+- The VS Code extension is renamed to *SysML v2 Language Support by Quality
+  Connected* (`quality-connected.sysml-v2-language-support`), because
+  `sysml-v2` is taken on the Marketplace. Uninstall `quality-connected.sysml-v2`
+  if you installed it from a `.vsix`.
 
 ## [0.22.0] - 2026-12-02
 
