@@ -4,6 +4,7 @@
   "description": "SysML v2 and KerML language support: diagnostics, hover, go to definition, references, rename, outline and completion.",
   "version": "0.2.3",
   "publisher": "quality-connected",
+  "icon": "icon.png",
   "license": "EPL-2.0",
   "repository": {
     "type": "git",

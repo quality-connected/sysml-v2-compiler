@@ -8,6 +8,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The VS Code extension has an icon, and its Marketplace page no longer carries
+  the development and release notes (now in `editors/vscode/DEVELOPMENT.md`).
 - VS Code extension releases are published to the Marketplace by trusted
   publishing instead of with a stored token.
 - The VS Code extension is renamed to *SysML v2 Language Support by Quality
