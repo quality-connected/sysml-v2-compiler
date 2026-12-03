@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- VS Code extension releases are published to the Marketplace by trusted
+  publishing instead of with a stored token.
+
 ## [0.22.0] - 2026-12-02
 
 ### Changed

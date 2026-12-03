@@ -69,12 +69,14 @@ attaches the packages to a GitHub Release, and publishes them to the
 Marketplace. The same packaging runs on every pull request that touches the
 extension, without releasing.
 
-Publishing to the Marketplace needs a `marketplace` environment in the
-repository's settings with a secret `VSCE_PAT`: a personal access token for the
-`quality-connected` publisher with the Marketplace *Manage* scope. Without the
-secret the publish job says so and succeeds, and the GitHub Release still has
-the packages, which install with `code --install-extension <file>.vsix`. Adding
-required reviewers to the environment makes each publish wait for approval.
+Publishing to the Marketplace uses
+[trusted publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension),
+so the repository holds no token. The `quality-connected` publisher needs a
+Trusted Publishing policy naming the repository owner `quality-connected`, the
+repository `sysml-v2-compiler`, the workflow `vscode-release.yml` and the
+environment `marketplace`. The packages on the GitHub Release also install with
+`code --install-extension <file>.vsix`. Adding required reviewers to the
+`marketplace` environment makes each publish wait for approval.
 
 ## Licence
 
