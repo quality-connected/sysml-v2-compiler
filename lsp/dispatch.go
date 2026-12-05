@@ -112,6 +112,17 @@ func (s *Session) dispatch(ctx context.Context, m *message) {
 	case "sysml/libraryFile":
 		s.request(ctx, m, func(context.Context) (any, error) { return s.libraryFile(m.Params) })
 	default:
+		if e := s.h.opts.Extension; isRequest && e != nil && e.Requests[m.Method] != nil {
+			handle := e.Requests[m.Method]
+			s.request(ctx, m, func(c context.Context) (result any, err error) {
+				docs, _ := s.snapshot()
+				if serr := s.extend(c, func(c context.Context) { result, err = handle(c, docs, m.Params) }); serr != nil {
+					return nil, serr
+				}
+				return result, err
+			})
+			return
+		}
 		if isRequest {
 			s.fail(m.ID, codeMethodNotFound, "method not found: %s", m.Method)
 		}

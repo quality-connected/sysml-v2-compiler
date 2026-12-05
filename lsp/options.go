@@ -54,6 +54,9 @@ type Options struct {
 	// that no file system holds; the client has to fetch the text itself.
 	LibraryURI func(path string) string
 
+	// Extension, if not nil, adds requests and diagnostics of the program's own.
+	Extension *Extension
+
 	// ClientProcess, if not nil, is called when a client names its process in
 	// initialize, so that a program serving one client as its subprocess can
 	// stop when that process is gone. It must not block.

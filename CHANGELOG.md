@@ -6,10 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Fixed
+### Added
 
-- The language server could not cancel a request that was waiting for the
-  workspace while diagnostics waited for a compute slot.
+- `lsp.Options.Extension` adds a program's own requests and diagnostics to the
+  language server, `lsp.RangeOf` gives a span's protocol range, and the
+  `lsp/command` package runs the server as `sysml-lsp` does with such an
+  extension.
 
 ### Changed
 
@@ -21,6 +23,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Connected* (`quality-connected.sysml-v2-language-support`), because
   `sysml-v2` is taken on the Marketplace. Uninstall `quality-connected.sysml-v2`
   if you installed it from a `.vsix`.
+
+### Fixed
+
+- The language server could not cancel a request that was waiting for the
+  workspace while diagnostics waited for a compute slot.
 
 ## [0.22.0] - 2026-12-02
 

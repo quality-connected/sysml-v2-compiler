@@ -23,8 +23,9 @@ import (
 // the exit status: 0, 1 for a failure while serving, 2 for a usage or I/O
 // error. name is how the command is called in flag errors and messages, such as
 // "sysml-lsp" or "sysmlc lsp". args are the flags: -listen, -library-cache,
-// -virtual-library and -version.
-func Run(name string, args []string, in io.Reader, stdout, stderr io.Writer) int {
+// -virtual-library and -version. Each of configure may change the server's
+// options.
+func Run(name string, args []string, in io.Reader, stdout, stderr io.Writer, configure ...func(*lsp.Options)) int {
 	fl := flag.NewFlagSet(name, flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	listen := fl.String("listen", "", "serve on a TCP address such as 127.0.0.1:2087 instead of standard input and output")
@@ -50,6 +51,9 @@ func Run(name string, args []string, in io.Reader, stdout, stderr io.Writer) int
 	defer life.finished()
 	if *listen == "" {
 		opts.ClientProcess = life.watchProcess
+	}
+	for _, f := range configure {
+		f(&opts)
 	}
 	host := lsp.NewHost(opts)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
