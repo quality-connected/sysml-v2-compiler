@@ -497,10 +497,12 @@ func (s *Session) publish() {
 	} else if err != nil {
 		return
 	}
-	if !s.addExtensionDiagnostics(out) {
-		return
-	}
 	for _, p := range out {
+		s.notify("textDocument/publishDiagnostics", p)
+	}
+	// published again with the extension's added, so that errors never wait
+	// for it
+	for _, p := range s.addExtensionDiagnostics(out) {
 		s.notify("textDocument/publishDiagnostics", p)
 	}
 }

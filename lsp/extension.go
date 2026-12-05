@@ -21,11 +21,12 @@ type Extension struct {
 	// itself is not passed on. The result is sent as JSON.
 	Requests map[string]func(ctx context.Context, docs []Document, params json.RawMessage) (any, error)
 
-	// Diagnostics gives further problems by document URI, published after the
-	// server's own in the same notification, for the documents the client has
-	// open. Its context ends when a document changes, and after
-	// Options.ResolveTimeout; the server's own diagnostics are then published
-	// alone, or by the publication the change schedules.
+	// Diagnostics gives further problems by document URI, for the documents
+	// the client has open. The server publishes its own diagnostics first,
+	// then publishes again, with these after them, for each document that has
+	// any, so they come and go briefly as documents change. Its context ends
+	// when a document changes, and after Options.ResolveTimeout; nothing more
+	// is then published.
 	Diagnostics func(ctx context.Context, docs []Document) map[string][]Diagnostic
 }
 
@@ -75,13 +76,13 @@ func (s *Session) extend(ctx context.Context, fn func(context.Context)) error {
 	return ctx.Err()
 }
 
-// addExtensionDiagnostics appends the extension's diagnostics to those about to
-// be published. It reports false if the documents changed meanwhile, so that
-// what was computed is not published.
-func (s *Session) addExtensionDiagnostics(out []publishDiagnosticsParams) bool {
+// addExtensionDiagnostics returns, of the diagnostics just published, those
+// the extension has more for, with its own appended. It returns none if the
+// documents changed meanwhile.
+func (s *Session) addExtensionDiagnostics(out []publishDiagnosticsParams) []publishDiagnosticsParams {
 	e := s.h.opts.Extension
 	if e == nil || e.Diagnostics == nil || len(out) == 0 {
-		return true
+		return nil
 	}
 	docs, gen := s.snapshot()
 	ctx, cancel := context.WithCancel(s.ctx)
@@ -97,13 +98,15 @@ func (s *Session) addExtensionDiagnostics(out []publishDiagnosticsParams) bool {
 	s.dmu.Lock()
 	stale := s.closed || s.gens != gen
 	s.dmu.Unlock()
-	if stale {
-		return false
+	if stale || err != nil {
+		return nil
 	}
-	if err == nil {
-		for i := range out {
-			out[i].Diagnostics = append(out[i].Diagnostics, extra[out[i].URI]...)
+	var more []publishDiagnosticsParams
+	for _, p := range out {
+		if d := extra[p.URI]; len(d) > 0 {
+			p.Diagnostics = append(append([]Diagnostic{}, p.Diagnostics...), d...)
+			more = append(more, p)
 		}
 	}
-	return true
+	return more
 }

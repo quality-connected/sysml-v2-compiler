@@ -40,7 +40,7 @@ func TestExtensionDiagnosticsArePublishedWithTheServersOwn(t *testing.T) {
 	c := startWith(t, Options{Debounce: 10 * time.Millisecond, Extension: ext}, nil)
 	c.call("initialize", map[string]any{})
 	c.open("file:///a.sysml", "package A { part p : Missing; }")
-	got := c.diagnostics("file:///a.sysml", func(d []Diagnostic) bool { return len(d) > 0 })
+	got := c.diagnostics("file:///a.sysml", func(d []Diagnostic) bool { return len(d) > 1 })
 	var sources []string
 	for _, d := range got {
 		sources = append(sources, d.Source)
@@ -48,6 +48,23 @@ func TestExtensionDiagnosticsArePublishedWithTheServersOwn(t *testing.T) {
 	if strings.Join(sources, " ") != "sysml test" {
 		t.Errorf("sources = %v, want the server's then the extension's", sources)
 	}
+}
+
+func TestTheServersDiagnosticsDoNotWaitForTheExtensions(t *testing.T) {
+	release := make(chan struct{})
+	ext := &Extension{Diagnostics: func(context.Context, []Document) map[string][]Diagnostic {
+		<-release
+		return map[string][]Diagnostic{"file:///a.sysml": {{Severity: 2, Source: "test", Message: "extra"}}}
+	}}
+	c := startWith(t, Options{Debounce: 10 * time.Millisecond, Extension: ext}, nil)
+	c.call("initialize", map[string]any{})
+	c.open("file:///a.sysml", "package A { part p : Missing; }")
+	got := c.diagnostics("file:///a.sysml", func(d []Diagnostic) bool { return len(d) > 0 })
+	close(release)
+	if len(got) != 1 || got[0].Source != "sysml" {
+		t.Errorf("diagnostics before the extension answered = %+v", got)
+	}
+	c.diagnostics("file:///a.sysml", func(d []Diagnostic) bool { return len(d) == 2 })
 }
 
 func TestAPanickingExtensionLeavesTheServersDiagnostics(t *testing.T) {
