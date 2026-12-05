@@ -49,6 +49,21 @@ jobs:
       - name: Conformance
         run: go test -count=1 -v -run 'Matches|MatchTheOracle' ./internal/conformance
 
+  # Benchmarks the pull request against its base on the same runner, and fails
+  # on a large regression.
+  benchmarks:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Compare with the base branch
+        run: tools/compare-benchmarks.py ${{ github.event.pull_request.base.sha }}
+
   # The VS Code extension: typechecks, unit tests, then starts VS Code with the
   # extension and the server it bundles against a fixture model.
   vscode:
