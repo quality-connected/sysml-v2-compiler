@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `lsp.Options.Extension` adds a program's own requests and diagnostics to the
+  language server, `lsp.RangeOf` gives a span's protocol range, and the
+  `lsp/command` package runs the server as `sysml-lsp` does with such an
+  extension.
+
 ### Changed
 
 - The VS Code extension has an icon, and its Marketplace page no longer carries

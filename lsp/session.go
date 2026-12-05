@@ -71,8 +71,9 @@ type Session struct {
 	timedOut uint64      // the generation of the documents at which resolving ran out of time
 	tainted  atomic.Bool // work on the workspace was abandoned or panicked: rebuild it
 
-	cmu        sync.Mutex // guards cancelSync
-	cancelSync context.CancelFunc
+	cmu             sync.Mutex // guards cancelSync
+	cancelSync      context.CancelFunc
+	cancelExtension context.CancelFunc // under cmu
 
 	conn     MessageConn
 	sctx     context.Context
@@ -209,6 +210,9 @@ func (s *Session) interrupt() {
 	s.cmu.Lock()
 	if s.cancelSync != nil {
 		s.cancelSync()
+	}
+	if s.cancelExtension != nil {
+		s.cancelExtension()
 	}
 	s.cmu.Unlock()
 }
@@ -472,6 +476,9 @@ func (s *Session) publish() {
 		}
 		s.dmu.Unlock()
 	} else if err != nil {
+		return
+	}
+	if !s.addExtensionDiagnostics(out) {
 		return
 	}
 	for _, p := range out {
