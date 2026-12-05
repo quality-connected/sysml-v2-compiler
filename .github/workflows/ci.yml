@@ -62,7 +62,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Compare with the base branch
-        run: tools/compare-benchmarks.py ${{ github.event.pull_request.base.sha }}
+        run: go run ./tools/benchcompare ${{ github.event.pull_request.base.sha }}
 
   # The VS Code extension: typechecks, unit tests, then starts VS Code with the
   # extension and the server it bundles against a fixture model.

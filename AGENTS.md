@@ -49,8 +49,8 @@ So changes reach `main` through a pull request:
 ## Performance
 
 CI benchmarks each pull request against its base (`benchmarks` job). Run the
-same comparison locally with `tools/compare-benchmarks.py [base]`. Its limits
-are in the script; if a regression is intended, say why in the PR.
+same comparison locally with `go run ./tools/benchcompare [base]`. Its limits
+are in that tool; if a regression is intended, say why in the PR.
 
 ## Verify, never guess
 
