@@ -63,7 +63,7 @@ type Session struct {
 	timer    *time.Timer
 	inflight map[string]context.CancelFunc
 
-	wmu      sync.Mutex // guards the workspace and what is derived from it
+	wmu      workspaceLock // guards the workspace and what is derived from it
 	ws       *sysml.Workspace
 	snaps    map[string]*document // the documents as last parsed
 	diags    []sysml.Diagnostic
@@ -88,6 +88,23 @@ type Session struct {
 	reasonErr error
 }
 
+// A workspaceLock is a mutex that a request can stop waiting for: one that is
+// cancelled while another holds the workspace, perhaps itself waiting for a
+// compute slot, must still be answered.
+type workspaceLock chan struct{}
+
+func (l workspaceLock) Lock()   { l <- struct{}{} }
+func (l workspaceLock) Unlock() { <-l }
+
+func (l workspaceLock) lock(ctx context.Context) error {
+	select {
+	case l <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func newSession(h *Host) (*Session, error) {
 	ws, err := sysml.NewWorkspace()
 	if err != nil {
@@ -99,7 +116,7 @@ func newSession(h *Host) (*Session, error) {
 		h: h, id: id, start: time.Now(), log: h.log.With("session", id),
 		ctx: ctx, cancel: cancel,
 		docs: map[string]*source{}, removed: map[string]bool{}, inflight: map[string]context.CancelFunc{},
-		ws: ws, snaps: map[string]*document{},
+		ws: ws, snaps: map[string]*document{}, wmu: make(workspaceLock, 1),
 	}, nil
 }
 
@@ -425,7 +442,9 @@ func (s *Session) withWorkspace(ctx context.Context, fn func() (any, error)) (an
 }
 
 func (s *Session) attempt(ctx context.Context, fn func() (any, error)) (res any, err error, retry bool) {
-	s.wmu.Lock()
+	if err := s.wmu.lock(ctx); err != nil {
+		return nil, err, false
+	}
 	defer s.wmu.Unlock()
 	if err := s.h.acquire(ctx); err != nil {
 		return nil, err, false

@@ -136,14 +136,16 @@ func TestTheHostBoundsComputationAndRequestsCanBeCancelled(t *testing.T) {
 	b.initialize()
 	uri := "file:///work/b.sysml"
 	b.open(uri, fleet)
-	id, ch := b.begin("textDocument/hover", at(uri, 4, 16))
+	// b's publication holds b's workspace while it waits for the slot, so the
+	// request waits for the workspace: it must be cancellable there too
+	time.Sleep(50 * time.Millisecond)
+	_, ch := b.begin("textDocument/hover", at(uri, 4, 16))
 	select {
 	case r := <-ch:
 		t.Fatalf("answered while the host was busy: %+v", r)
 	case <-time.After(300 * time.Millisecond):
 	}
 	b.notify("$/cancelRequest", map[string]any{"id": 2})
-	_ = id
 	select {
 	case r := <-ch:
 		if r.Error == nil || r.Error.Code != -32800 {
@@ -398,8 +400,8 @@ func TestTheSessionEndsPromptlyWhenTheInputEndsDuringAResolution(t *testing.T) {
 		}
 	}
 	c := startOn(t, h, func(s *Session) {
-		for i := range 1500 {
-			text := fmt.Sprintf("package P%d { private import P%d::*; part def D%d; part a : D%d; part b : Missing%d; }", i, (i+1499)%1500, i, (i+1499)%1500, i)
+		for i := range 4000 {
+			text := fmt.Sprintf("package P%d { private import P%d::*; part def D%d; part a : D%d; part b : Missing%d; }", i, (i+3999)%4000, i, (i+3999)%4000, i)
 			if err := s.SetDocument(fmt.Sprintf("file:///work/f%d.sysml", i), text, sysml.SysML); err != nil {
 				t.Fatal(err)
 			}
@@ -411,7 +413,7 @@ func TestTheSessionEndsPromptlyWhenTheInputEndsDuringAResolution(t *testing.T) {
 	case <-time.After(60 * time.Second):
 		t.Fatal("the resolution did not start")
 	}
-	time.Sleep(50 * time.Millisecond) // well into resolving 1500 documents
+	time.Sleep(5 * time.Millisecond) // into resolving 4000 documents, which takes 150 ms or more
 	start := time.Now()
 	c.in.Close()
 	select {

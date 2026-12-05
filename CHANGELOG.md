@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The language server could not cancel a request that was waiting for the
+  workspace while diagnostics waited for a compute slot.
+
 ### Changed
 
 - The VS Code extension has an icon, and its Marketplace page no longer carries
