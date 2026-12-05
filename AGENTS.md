@@ -46,6 +46,12 @@ So changes reach `main` through a pull request:
 - If a CI job in `.github/workflows/ci.yml` is renamed, update the required
   checks in the `protect-main` ruleset, or PRs will wait forever.
 
+## Performance
+
+CI benchmarks each pull request against its base (`benchmarks` job). Run the
+same comparison locally with `go run ./tools/benchcompare [base]`. Its limits
+are in that tool; if a regression is intended, say why in the PR.
+
 ## Verify, never guess
 
 Run the code on real input and read the real output before writing down what
