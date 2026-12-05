@@ -152,6 +152,10 @@ made obsolete. Limits, hooks, `Stats`, panic isolation and the library's
 `sysml-library:///` addresses are described in the package documentation. It
 builds for `GOOS=js GOARCH=wasm`.
 
+A program can add requests and diagnostics of its own with
+`lsp.Options.Extension`; `lsp/command` runs the server on standard input and
+output with one.
+
 ## What is and is not covered
 
 - **Syntax:** all of SysML v2 and KerML, including expressions. All 404 models
