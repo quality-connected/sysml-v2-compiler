@@ -63,28 +63,3 @@ jobs:
           go-version-file: go.mod
       - name: Compare with the base branch
         run: go run ./tools/benchcompare ${{ github.event.pull_request.base.sha }}
-
-  # The VS Code extension: typechecks, unit tests, then starts VS Code with the
-  # extension and the server it bundles against a fixture model.
-  vscode:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: editors/vscode
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: editors/vscode/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - name: Build the server for this machine
-        run: scripts/build-server.sh
-      - name: Integration test
-        run: xvfb-run -a npm run test:integration

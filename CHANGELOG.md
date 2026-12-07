@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- The VS Code extension (`editors/vscode`) has moved out of this repository. It is now developed and
+  published by Quality Connected as *SysML v2 Language Support by Quality Connected*
+  (`quality-connected.sysml-v2-language-support`, the same Marketplace listing) and is no longer open
+  source. It runs this repository's language server, which is unchanged: `sysml-lsp` and
+  `lsp.Options.Extension` are how any editor, or any program, does the same. The `vscode-v0.2.x` tags
+  stay as they were.
+
 ## [0.23.0] - 2026-12-07
 
 ### Added
