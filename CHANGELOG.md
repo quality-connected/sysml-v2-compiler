@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-07
+
 ### Added
 
 - `lsp.Options.Extension` adds a program's own requests and diagnostics to the
