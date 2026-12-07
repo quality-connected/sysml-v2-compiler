@@ -129,6 +129,10 @@ Point any LSP client at the command `sysml-lsp` for the file types `sysml`
 (`.sysml`) and `kerml` (`.kerml`). For a client that connects over a socket,
 such as a web editor through a proxy, use `-listen`.
 
+Quality Connected publishes a VS Code extension that runs this server, with diagrams
+and traceability on top: *SysML v2 Language Support by Quality Connected* on the
+Marketplace. It is a separate, proprietary product and not part of this repository.
+
 ### Embedding the server
 
 To host language servers inside a Go program, such as a web service with a
@@ -210,7 +214,6 @@ and run in CI.
 |---|---|
 | `sysml/` | the public API |
 | `cmd/sysmlc/`, `cmd/sysml-lsp/` | the commands |
-| `editors/vscode/` | the VS Code extension, a client of `sysml-lsp` |
 | `lsp/`, `internal/lspcmd` | the language server, and what runs it as a command |
 | `internal/grammar`, `internal/syntax` | Xtext grammar loader and the parser |
 | `internal/schema` | the metamodel, generated from `SysML.ecore` |
