@@ -14,6 +14,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `Roles.SatisfiedBy` of a `satisfy` with no `by`, written in a definition or usage, is now that definition or usage, as the
   specification has it (8.4.17.3: the implicit binding to `Base::things::that`). It was nil. A `satisfy` in a package, with no
   `by`, still has none.
+- A `satisfy` with no `by` is checked against the subject of the requirement it satisfies: the definition or usage that contains
+  it must conform to the subject's type, or it is reported as `validateBindingConnectorTypeConformance`, as a `by` that does
+  not conform already was.
 
 ### Removed
 
