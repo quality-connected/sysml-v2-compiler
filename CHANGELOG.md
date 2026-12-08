@@ -17,6 +17,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   library leaves abstract: over a sequence of values, and, for `forAll` and `exists`, over a part with a multiplicity
   (`items->forAll { in i : Item; i.ok }`), taken as having the values the model gives the part. `isEmpty` and `notEmpty` also
   answer for such a part, from its multiplicity. They were "cannot evaluate a call of x; it has no body".
+- Over a collection of structures that no usage mentions (the declaration `part accounts : Account[0..*]` in a definition, and a
+  configuration that never redefines it), `forAll`, `exists` and the other collection functions are not worked out, and say why
+  (`accounts (Ledger::accounts) has the multiplicity 0..* and no instances of it are declared`), where they read the element
+  type's attributes ("amount has no value"). A multiplicity of exactly zero is still vacuous, and a redefinition still gives
+  instances.
 - `EvalConstraintFor(constraint, requirement, satisfy)` evaluates a requirement usage's constraint for the satisfy usage that binds
   its subject, so the attributes it binds to expressions on the subject (`:>> measured = sys.availability`) read the satisfier.
   They were "has no value".
