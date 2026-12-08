@@ -31,6 +31,15 @@ type Diagnostic struct {
 	Code     string `json:"code,omitempty"`
 	Source   string `json:"source,omitempty"`
 	Message  string `json:"message"`
+	// RelatedInformation points to other places that bear on the problem, as the protocol's
+	// DiagnosticRelatedInformation does.
+	RelatedInformation []RelatedInformation `json:"relatedInformation,omitempty"`
+}
+
+// RelatedInformation is a place that bears on a diagnostic, with what it has to do with it.
+type RelatedInformation struct {
+	Location Location `json:"location"`
+	Message  string   `json:"message"`
 }
 
 type textDocumentIdentifier struct {

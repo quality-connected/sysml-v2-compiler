@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `lsp.Diagnostic` can carry `RelatedInformation`, so a program's diagnostics (`lsp.Extension.Diagnostics`) can point to other
+  places, such as where a requirement is satisfied.
+
 ### Fixed
 
 - `Facts` now gives the satisfier of `satisfy r by a.b.c` when `by` is followed by a feature chain: `Roles.SatisfiedBy` is the
