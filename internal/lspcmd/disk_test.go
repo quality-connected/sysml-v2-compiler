@@ -70,3 +70,20 @@ func TestTheCapsLeaveFilesOutAndSayHowMany(t *testing.T) {
 		}
 	}
 }
+
+func TestSkipSaysWhatReadingTheFoldersLeavesOut(t *testing.T) {
+	root := t.TempDir()
+	folders := []string{pathToURI(root)}
+	for name, want := range map[string]bool{
+		"a.sysml":              false,
+		"src/b.sysml":          false,
+		"node_modules/c.sysml": true,
+		"x/build/d.sysml":      true,
+		".git/e.sysml":         true,
+		"x/.hidden/f.sysml":    true,
+	} {
+		if got := (diskFiles{}).Skip(pathToURI(filepath.Join(root, name)), folders); got != want {
+			t.Errorf("Skip(%s) = %v, want %v", name, got, want)
+		}
+	}
+}

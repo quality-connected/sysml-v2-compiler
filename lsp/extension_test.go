@@ -23,7 +23,7 @@ func TestExtensionAnswersItsRequestsWithTheDocumentsText(t *testing.T) {
 	if err := json.Unmarshal(c.call("test/documents", map[string]any{}), &docs); err != nil {
 		t.Fatal(err)
 	}
-	want := Document{URI: "file:///a.sysml", Text: "package A;", Language: sysml.SysML, Open: true}
+	want := Document{URI: "file:///a.sysml", Text: "package A;", Language: sysml.SysML, Open: true, Published: true}
 	if len(docs) != 1 || docs[0] != want {
 		t.Errorf("documents = %+v, want %+v", docs, want)
 	}

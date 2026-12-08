@@ -103,7 +103,10 @@ sysml-lsp -version
 
 
 - diagnostics: syntax errors (all of them), unresolved names and constraint
-  violations, as the file changes;
+  violations, as the file changes, for every model file in the editor's folders
+  (files created, changed or deleted outside the editor are picked up; the
+  client can limit this to open files or exclude paths with
+  `initializationOptions`);
 - hover (kind, qualified name, types, supertypes, computed value,
   documentation), go to definition (including into the standard library, which
   opens from a cache directory), find references and rename;

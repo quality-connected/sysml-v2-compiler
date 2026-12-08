@@ -38,6 +38,7 @@ type source struct {
 	lang     sysml.Language
 	pinned   bool // set by the host: the client cannot change or close it
 	open     bool // the client has it open: its diagnostics are published
+	disk     bool // read from the client's folders: its diagnostics are published when the scope is the workspace
 	gen      uint64
 }
 
@@ -62,6 +63,15 @@ type Session struct {
 	closed   bool
 	timer    *time.Timer
 	inflight map[string]context.CancelFunc
+
+	scope     string   // which documents' diagnostics are published: scopeWorkspace or scopeOpen
+	exclude   []string // the client's patterns for the files to leave out
+	folders   []string // the client's folders, as URIs
+	watchable bool     // the client can be asked to watch files
+
+	pmu      sync.Mutex        // guards what was last sent
+	sent     map[string]string // by document, the diagnostics last published, as JSON
+	sentBase map[string]string // by document, the compiler's own diagnostics last published
 
 	wmu      workspaceLock // guards the workspace and what is derived from it
 	ws       *sysml.Workspace
@@ -116,7 +126,7 @@ func newSession(h *Host) (*Session, error) {
 	return &Session{
 		h: h, id: id, start: time.Now(), log: h.log.With("session", id),
 		ctx: ctx, cancel: cancel,
-		docs: map[string]*source{}, removed: map[string]bool{}, inflight: map[string]context.CancelFunc{},
+		docs: map[string]*source{}, removed: map[string]bool{}, sent: map[string]string{}, sentBase: map[string]string{}, inflight: map[string]context.CancelFunc{},
 		ws: ws, snaps: map[string]*document{}, wmu: make(workspaceLock, 1),
 	}, nil
 }
@@ -461,24 +471,27 @@ func (s *Session) attempt(ctx context.Context, fn func() (any, error)) (res any,
 	return res, err, false
 }
 
-// publish sends the diagnostics of every document the client has open.
+// publish sends the diagnostics of the documents the client has open and, unless the client asked for the open ones alone,
+// of every model file in its folders, that have changed since they were last sent.
 func (s *Session) publish() {
 	if s.shutdown.Load() {
 		return
 	}
 	var out []publishDiagnosticsParams
+	open := map[string]bool{} // by URI, those the client has open: sent each time, as a client may wait for it
 	_, err := s.withWorkspace(s.ctx, func() (any, error) {
 		s.dmu.Lock()
-		var open []*source
+		var shown []*source
 		for _, d := range s.docs {
-			if d.open && !d.pinned {
-				open = append(open, d)
+			if !d.pinned && (d.open || d.disk && s.workspaceScope()) {
+				shown = append(shown, d)
 			}
 		}
 		s.dmu.Unlock()
-		for _, d := range open {
+		for _, d := range shown {
 			if sn := s.snaps[d.key]; sn != nil {
 				out = append(out, publishDiagnosticsParams{d.uri, s.diagnosticsFor(sn)})
+				open[d.uri] = d.open
 			}
 		}
 		return nil, nil
@@ -494,16 +507,25 @@ func (s *Session) publish() {
 			}
 		}
 		s.dmu.Unlock()
+		for _, p := range out {
+			s.forget(p.URI)
+			s.notify("textDocument/publishDiagnostics", p)
+		}
+		return
 	} else if err != nil {
 		return
 	}
 	for _, p := range out {
-		s.notify("textDocument/publishDiagnostics", p)
+		if s.changedSince(p.URI, p.Diagnostics, true) || open[p.URI] {
+			s.notify("textDocument/publishDiagnostics", p)
+		}
 	}
 	// published again with the extension's added, so that errors never wait
 	// for it
 	for _, p := range s.addExtensionDiagnostics(out) {
-		s.notify("textDocument/publishDiagnostics", p)
+		if s.changedSince(p.URI, p.Diagnostics, false) {
+			s.notify("textDocument/publishDiagnostics", p)
+		}
 	}
 }
 

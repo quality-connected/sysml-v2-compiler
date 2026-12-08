@@ -74,7 +74,11 @@ func (s *Session) dispatch(ctx context.Context, m *message) {
 		s.inline(m, func() (any, error) { s.shutdown.Store(true); return nil, nil })
 	case "exit":
 		s.exit.Store(true)
-	case "initialized", "workspace/didChangeConfiguration", "textDocument/didSave":
+	case "initialized":
+		s.safely(m.Method, s.register)
+	case "workspace/didChangeWatchedFiles":
+		s.safely(m.Method, func() { s.didChangeWatchedFiles(ctx, m.Params) })
+	case "workspace/didChangeConfiguration", "textDocument/didSave":
 	case "$/cancelRequest":
 		var p struct {
 			ID json.RawMessage `json:"id"`
@@ -193,6 +197,7 @@ func (s *Session) initialize(ctx context.Context, raw json.RawMessage) (any, err
 	if f := s.h.opts.ClientProcess; f != nil && p.ProcessID > 0 {
 		f(p.ProcessID)
 	}
+	s.scope = scopeOpen
 	if files := s.h.opts.Files; files != nil {
 		var folders []string
 		for _, f := range p.WorkspaceFolders {
@@ -201,11 +206,23 @@ func (s *Session) initialize(ctx context.Context, raw json.RawMessage) (any, err
 		if len(folders) == 0 && p.RootURI != "" {
 			folders = append(folders, p.RootURI)
 		}
+		s.scope = scopeWorkspace
+		if o := p.InitializationOptions; o != nil {
+			if o.Diagnostics.Scope == scopeOpen {
+				s.scope = scopeOpen
+			}
+			s.exclude = o.Diagnostics.Exclude
+		}
+		s.folders = folders
+		s.watchable = p.Capabilities.Workspace.DidChangeWatchedFiles.DynamicRegistration
 		for _, f := range files.List(ctx, folders) {
+			if s.excluded(f.URI) {
+				continue
+			}
 			key := canonical(f.URI)
 			s.dmu.Lock()
 			if s.docs[key] == nil && s.fits(key, len(f.Text)) == nil {
-				s.store(&source{key: key, uri: f.URI, text: f.Text, lang: languageOf(f.URI, "")})
+				s.store(&source{key: key, uri: f.URI, text: f.Text, lang: languageOf(f.URI, ""), disk: true})
 			}
 			s.dmu.Unlock()
 		}
@@ -255,6 +272,7 @@ func (s *Session) didOpen(raw json.RawMessage) {
 	s.store(&source{key: key, uri: item.URI, text: item.Text, version: item.Version, lang: languageOf(item.URI, item.LanguageID), open: true})
 	s.scheduleLocked()
 	s.dmu.Unlock()
+	s.forget(item.URI) // what the client holds for it is sent again
 	s.interrupt()
 }
 
@@ -321,16 +339,20 @@ func (s *Session) didClose(ctx context.Context, raw json.RawMessage) {
 	}
 	uri := d.uri
 	s.dmu.Unlock()
-	s.notify("textDocument/publishDiagnostics", publishDiagnosticsParams{uri, []Diagnostic{}})
 	var text string
 	var onDisk bool
-	if files := s.h.opts.Files; files != nil {
+	if files := s.h.opts.Files; files != nil && !s.excluded(uri) {
 		text, onDisk = files.Read(ctx, uri)
+	}
+	s.forget(uri)
+	if !(onDisk && s.workspaceScope()) {
+		// the file stays in the workspace, and its diagnostics are published again from what the disk holds, if it does not
+		s.notify("textDocument/publishDiagnostics", publishDiagnosticsParams{uri, []Diagnostic{}})
 	}
 	s.dmu.Lock()
 	if cur := s.docs[key]; cur != nil && !cur.pinned && !s.closed {
 		if onDisk && s.fits(key, len(text)) == nil {
-			s.store(&source{key: key, uri: uri, text: text, lang: cur.lang}) // back to what the file holds
+			s.store(&source{key: key, uri: uri, text: text, lang: cur.lang, disk: true}) // back to what the file holds
 		} else {
 			s.dropLocked(key)
 		}
