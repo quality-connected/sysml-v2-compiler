@@ -517,14 +517,15 @@ func (s *Session) publish() {
 		return
 	}
 	for _, p := range out {
-		if s.changedSince(p.URI, p.Diagnostics, true) || open[p.URI] {
+		if open[p.URI] || s.baseChanged(p.URI, p.Diagnostics) {
 			s.notify("textDocument/publishDiagnostics", p)
+			s.sentBaseOf(p.URI, p.Diagnostics) // the client now holds these alone, without what the program adds
 		}
 	}
 	// published again with the extension's added, so that errors never wait
 	// for it
 	for _, p := range s.addExtensionDiagnostics(out) {
-		if s.changedSince(p.URI, p.Diagnostics, false) {
+		if s.finalChanged(p.URI, p.Diagnostics) {
 			s.notify("textDocument/publishDiagnostics", p)
 		}
 	}

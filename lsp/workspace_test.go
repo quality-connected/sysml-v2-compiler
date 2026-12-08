@@ -263,6 +263,56 @@ func TestAnExtensionIsToldWhenAFileItWatchesChanges(t *testing.T) {
 	c.diagnostics(rc, none)
 }
 
+// The diagnostics a program adds to an open document stay when the document is published again with no change of its own: a
+// change to a file the program watches makes the server publish again, and what the editor holds must still be the compiler's
+// and the program's together.
+func TestAnExtensionsDiagnosticsOfAnOpenDocumentSurviveAPublicationWithNoChange(t *testing.T) {
+	const rc = "file:///work/.rc"
+	files := disk(map[string]string{})
+	ext := &Extension{Watch: []string{".rc"}, Diagnostics: func(ctx context.Context, docs []Document) map[string][]Diagnostic {
+		return map[string][]Diagnostic{spec: {{Message: "from the program", Severity: 2}}}
+	}}
+	c := workspaceWith(t, Options{Debounce: 10 * time.Millisecond, Files: files, Extension: ext}, nil, map[string]any{})
+	c.open(spec, "package Spec { }")
+	both := func(d []Diagnostic) bool { return len(d) == 1 && d[0].Message == "from the program" }
+	c.diagnostics(spec, both)
+	for i := 0; i < 3; i++ {
+		c.watched([2]any{rc, changed})
+		// what the client is last sent for the document is what it shows: the compiler's alone (none), then both again
+		last := c.lastPublication(spec, 300*time.Millisecond)
+		if !both(last) {
+			t.Fatalf("after the file the program watches changed (%d), the client holds %+v", i+1, last)
+		}
+	}
+}
+
+// lastPublication is what the client holds for a document once nothing more arrives for a while.
+func (c *client) lastPublication(uri string, quiet time.Duration) []Diagnostic {
+	c.t.Helper()
+	var last []Diagnostic
+	seen := false
+	deadline := time.After(20 * time.Second)
+	for {
+		select {
+		case m := <-c.notes:
+			if m.Method != "textDocument/publishDiagnostics" {
+				continue
+			}
+			var p publishDiagnosticsParams
+			json.Unmarshal(m.Params, &p)
+			if p.URI == uri {
+				last, seen = p.Diagnostics, true
+			}
+		case <-time.After(quiet):
+			if seen {
+				return last
+			}
+		case <-deadline:
+			c.t.Fatalf("nothing published for %s", uri)
+		}
+	}
+}
+
 func TestExcludePatterns(t *testing.T) {
 	for _, c := range []struct {
 		pattern, path string

@@ -265,19 +265,31 @@ func (s *Session) forget(uri string) {
 	s.pmu.Unlock()
 }
 
-// changedSince reports, and remembers, whether the diagnostics are other than those last sent for the document; base says
-// whether they are the compiler's alone, before the extension adds its own.
-func (s *Session) changedSince(uri string, diags []Diagnostic, base bool) bool {
+// baseChanged reports whether the compiler's own diagnostics for a document are other than those last sent.
+func (s *Session) baseChanged(uri string, diags []Diagnostic) bool {
+	b, _ := json.Marshal(diags)
+	s.pmu.Lock()
+	defer s.pmu.Unlock()
+	return s.sentBase[canonical(uri)] != string(b)
+}
+
+// sentBaseOf records that the compiler's own diagnostics were published for a document: that is then all the client holds for
+// it, whatever the program had added.
+func (s *Session) sentBaseOf(uri string, diags []Diagnostic) {
+	b, _ := json.Marshal(diags)
+	key := canonical(uri)
+	s.pmu.Lock()
+	s.sentBase[key], s.sent[key] = string(b), string(b)
+	s.pmu.Unlock()
+}
+
+// finalChanged reports, and remembers, whether the diagnostics with the program's added are other than what the client holds.
+func (s *Session) finalChanged(uri string, diags []Diagnostic) bool {
 	b, _ := json.Marshal(diags)
 	key := canonical(uri)
 	s.pmu.Lock()
 	defer s.pmu.Unlock()
-	if base {
-		if s.sentBase[key] == string(b) {
-			return false
-		}
-		s.sentBase[key] = string(b)
-	} else if s.sent[key] == string(b) {
+	if s.sent[key] == string(b) {
 		return false
 	}
 	s.sent[key] = string(b)
