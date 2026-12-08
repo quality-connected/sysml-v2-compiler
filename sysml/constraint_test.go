@@ -3,6 +3,7 @@
 package sysml
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -293,4 +294,66 @@ func TestEvalSizeOfAMultiplicity(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A subrequirement's constraint reads the subject of the requirement it is nested in, which a satisfy usage of that
+// requirement binds: evaluated for the satisfy usage, `sys.retentionYears` is the value the satisfier gives, including a
+// subject that takes its value from another (`subject sys : Sys = spec::sys`) and values given on a nested part.
+func TestEvalSubrequirementForTheSatisfier(t *testing.T) {
+	for _, c := range []struct {
+		name, values string
+		want         [3]string // mfa, retention, and deep through a bound subject
+	}{
+		{"holds", "attribute :>> retentionYears = 7; part :>> auth { attribute :>> mfaEnabled = true; }",
+			[3]string{"true", "true", "true"}},
+		{"fails", "attribute :>> retentionYears = 3; part :>> auth { attribute :>> mfaEnabled = false; }",
+			[3]string{"false", "false", "false"}},
+		{"no value", "part :>> auth { }", [3]string{"Req::Auth::mfaEnabled has no value", "Req::Sys::retentionYears has no value",
+			"Req::Sys::retentionYears has no value"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w, _ := NewWorkspace()
+			if _, err := w.Add("m.sysml", []byte(`package Req {
+    private import ScalarValues::*;
+    part def Sys { part auth : Auth; attribute retentionYears : Integer; }
+    part def Auth { attribute mfaEnabled : Boolean; }
+    requirement spec {
+        subject sys : Sys;
+        requirement mfa { require constraint { sys.auth.mfaEnabled == true } }
+        requirement retention { require constraint { sys.retentionYears >= 7 } }
+        requirement group {
+            subject sys : Sys = spec::sys;
+            requirement deep { require constraint { sys.retentionYears >= 7 } }
+        }
+    }
+    part acme : Sys { `+c.values+` }
+    satisfy spec by acme;
+}`)); err != nil {
+				t.Fatal(err)
+			}
+			if ds := w.Resolve(); len(ds) > 0 {
+				t.Fatal(ds)
+			}
+			var satisfy *Element
+			w.Lookup("Req").Walk(func(e *Element) {
+				if e.IsA("SatisfyRequirementUsage") {
+					satisfy = e
+				}
+			})
+			for i, name := range []string{"mfa", "retention", "group::deep"} {
+				outcomes := w.EvalRequirement(w.Lookup("Req::spec::" + name))
+				if len(outcomes) != 1 {
+					t.Fatalf("%s: %d outcomes", name, len(outcomes))
+				}
+				r := w.EvalConstraint(outcomes[0].Constraint, satisfy)
+				got := r.Reason
+				if r.Status == Determined {
+					got = fmt.Sprint(r.Value)
+				}
+				if got != c.want[i] {
+					t.Errorf("%s: got %q, want %q", name, got, c.want[i])
+				}
+			}
+		})
+	}
 }
