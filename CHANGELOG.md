@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-08
+
 ### Added
 
 - The language server publishes the diagnostics of every model file in the editor's folders, not only of the files the editor has
@@ -23,7 +25,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   which are published and cleared when it stops returning them. `lsp.WorkspaceFolders(ctx)` gives an extension's functions the
   client's folders (`lsp.WithWorkspaceFolders` sets them, for a test), and `lsp.MatchGlob` matches the editor's `files.exclude`
   patterns.
-
+- `EvalConstraintFor(constraint, requirement, satisfy)` evaluates a requirement usage's constraint for the satisfy usage that binds
+  its subject, so the attributes it binds to expressions on the subject (`:>> measured = sys.availability`) read the satisfier.
+  They were "has no value".
 - `lsp.Diagnostic` can carry `RelatedInformation`, so a program's diagnostics (`lsp.Extension.Diagnostics`) can point to other
   places, such as where a requirement is satisfied.
 
@@ -40,10 +44,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`accounts (Ledger::accounts) has the multiplicity 0..* and no instances of it are declared`), where they read the element
   type's attributes ("amount has no value"). A multiplicity of exactly zero is still vacuous, and a redefinition still gives
   instances.
-- `EvalConstraintFor(constraint, requirement, satisfy)` evaluates a requirement usage's constraint for the satisfy usage that binds
-  its subject, so the attributes it binds to expressions on the subject (`:>> measured = sys.availability`) read the satisfier.
-  They were "has no value".
-
 - `Facts` now gives the satisfier of `satisfy r by a.b.c` when `by` is followed by a feature chain: `Roles.SatisfiedBy` is the
   feature the chain ends at (`c`). It was nil for any chain, so a program reading it saw a satisfy usage with no `by`. A single
   name was not affected.
@@ -770,7 +770,34 @@ Against the pilot implementation's own output, 99.95% of the standard library's
   verification, use cases and a narrow slice of actions. See the README
   for the exact supported constructs and known gaps.
 
-[Unreleased]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.23.0...v0.24.0
+[0.23.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.22.0...v0.23.0
+[0.22.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.21.0...v0.22.0
+[0.21.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.20.7...v0.21.0
+[0.20.7]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.20.6...v0.20.7
+[0.20.6]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.20.5...v0.20.6
+[0.20.5]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.20.4...v0.20.5
+[0.20.4]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.20.3...v0.20.4
+[0.20.3]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.20.2...v0.20.3
+[0.20.2]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.20.1...v0.20.2
+[0.20.1]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.20.0...v0.20.1
+[0.20.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.19.2...v0.20.0
+[0.19.2]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.19.1...v0.19.2
+[0.19.1]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.19.0...v0.19.1
+[0.19.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.18.1...v0.19.0
+[0.18.1]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.18.0...v0.18.1
+[0.18.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.17.0...v0.18.0
+[0.17.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.16.0...v0.17.0
+[0.16.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.15.0...v0.16.0
+[0.15.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.14.0...v0.15.0
+[0.14.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.13.0...v0.14.0
+[0.13.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.12.1...v0.13.0
+[0.12.1]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.12.0...v0.12.1
+[0.12.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.11.1...v0.12.0
+[0.11.1]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.11.0...v0.11.1
+[0.11.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.10.0...v0.11.0
+[0.10.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/quality-connected/sysml-v2-compiler/compare/v0.7.0...v0.8.0
