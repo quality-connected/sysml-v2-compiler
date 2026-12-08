@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"path"
+	"slices"
 	"strings"
 
 	"github.com/quality-connected/sysml-v2-compiler/sysml"
@@ -143,15 +145,24 @@ func (s *Session) register() {
 	if !s.watchable || s.h.opts.Files == nil {
 		return
 	}
+	watchers := []any{
+		map[string]any{"globPattern": "**/*.{sysml,kerml}"},
+		// a deleted directory is one event for the directory, which the pattern above does not match: every deletion is asked
+		// for (kind 4), and the server takes those under a directory that held model files
+		map[string]any{"globPattern": "**/*", "kind": 4},
+	}
+	if e := s.h.opts.Extension; e != nil {
+		for _, name := range e.Watch {
+			watchers = append(watchers, map[string]any{"globPattern": "**/" + name})
+		}
+	}
 	s.write(&message{
 		ID:     json.RawMessage(`"sysml-watch"`),
 		Method: "client/registerCapability",
 		Params: mustMarshal(map[string]any{"registrations": []any{map[string]any{
-			"id":     "sysml-watch",
-			"method": "workspace/didChangeWatchedFiles",
-			"registerOptions": map[string]any{"watchers": []any{
-				map[string]any{"globPattern": "**/*.{sysml,kerml}"},
-			}},
+			"id":              "sysml-watch",
+			"method":          "workspace/didChangeWatchedFiles",
+			"registerOptions": map[string]any{"watchers": watchers},
 		}}}),
 	})
 }
@@ -176,18 +187,22 @@ func (s *Session) didChangeWatchedFiles(ctx context.Context, raw json.RawMessage
 	}
 	var cleared []string
 	changed := false
+	var dirs map[string]bool // the directories that hold documents, made when a deletion needs them
 	for _, c := range p.Changes {
 		if _, lib := s.h.libraryPathOf(c.URI); lib {
 			continue
 		}
 		key := canonical(c.URI)
+		if e := s.h.opts.Extension; e != nil && slices.Contains(e.Watch, path.Base(uriPath(c.URI))) {
+			changed = true // something the program reads has changed: its diagnostics are made again
+			continue
+		}
+		_, modelErr := sysml.LanguageOf(uriPath(c.URI))
+		isModel := modelErr == nil
 		var text string
 		var ok bool
 		if c.Type != 3 {
-			if s.excluded(c.URI) {
-				continue
-			}
-			if _, err := sysml.LanguageOf(uriPath(c.URI)); err != nil {
+			if !isModel || s.excluded(c.URI) {
 				continue // a directory, or a file that is not a model
 			}
 			text, ok = files.Read(ctx, c.URI)
@@ -204,6 +219,20 @@ func (s *Session) didChangeWatchedFiles(ctx context.Context, raw json.RawMessage
 			}
 		} else {
 			// deleted, or no longer readable: the file, or the files under a folder that was deleted
+			if !isModel {
+				if dirs == nil {
+					dirs = map[string]bool{}
+					for k := range s.docs {
+						for i := strings.LastIndexByte(k, '/'); i > 0; i = strings.LastIndexByte(k[:i], '/') {
+							dirs[k[:i]] = true
+						}
+					}
+				}
+				if !dirs[key] {
+					s.dmu.Unlock()
+					continue // not a directory that held a document
+				}
+			}
 			dir := key + "/"
 			for k, d := range s.docs {
 				if (k == key || strings.HasPrefix(k, dir)) && !d.open && !d.pinned {

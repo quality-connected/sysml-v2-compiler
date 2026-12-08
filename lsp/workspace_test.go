@@ -42,7 +42,12 @@ func (d *diskFiles) Read(_ context.Context, uri string) (string, bool) {
 // the options (initializationOptions) and capabilities given.
 func workspaceClient(t *testing.T, files Files, options, capabilities map[string]any) *client {
 	t.Helper()
-	c := startWith(t, Options{Debounce: 10 * time.Millisecond, Files: files}, nil)
+	return workspaceWith(t, Options{Debounce: 10 * time.Millisecond, Files: files}, options, capabilities)
+}
+
+func workspaceWith(t *testing.T, opts Options, options, capabilities map[string]any) *client {
+	t.Helper()
+	c := startWith(t, opts, nil)
 	params := map[string]any{"rootUri": "file:///work", "capabilities": capabilities}
 	if options != nil {
 		params["initializationOptions"] = options
@@ -125,6 +130,11 @@ func TestADeletedFolderTakesItsFilesWithIt(t *testing.T) {
 	c := workspaceClient(t, files, nil, map[string]any{})
 	c.diagnostics("file:///work/sub/a.sysml", some)
 	files.remove("file:///work/sub/a.sysml")
+	// a deletion of something that held no model files changes nothing
+	c.watched([2]any{"file:///work/notes", deleted}, [2]any{"file:///work/notes.txt", deleted})
+	if n := c.seen(); n != 1 {
+		t.Errorf("documents after unrelated deletions: %d, want 1", n)
+	}
 	c.watched([2]any{"file:///work/sub", deleted})
 	c.diagnostics("file:///work/sub/a.sysml", none)
 }
@@ -191,7 +201,7 @@ func TestTheEditorsTextOfAnOpenFileWinsOverTheDisk(t *testing.T) {
 // A client that can watch files is asked to, for the model files, so that the changes it sees reach the server.
 func TestAClientThatCanWatchFilesIsAskedTo(t *testing.T) {
 	capabilities := map[string]any{"workspace": map[string]any{"didChangeWatchedFiles": map[string]any{"dynamicRegistration": true}}}
-	c := workspaceClient(t, disk(nil), nil, capabilities)
+	c := workspaceWith(t, Options{Debounce: 10 * time.Millisecond, Files: disk(nil), Extension: &Extension{Watch: []string{".rc"}}}, nil, capabilities)
 	deadline := time.After(10 * time.Second)
 	for {
 		select {
@@ -205,20 +215,52 @@ func TestAClientThatCanWatchFilesIsAskedTo(t *testing.T) {
 					RegisterOptions struct {
 						Watchers []struct {
 							GlobPattern string `json:"globPattern"`
+							Kind        int    `json:"kind"`
 						} `json:"watchers"`
 					} `json:"registerOptions"`
 				} `json:"registrations"`
 			}
 			json.Unmarshal(m.Params, &p)
-			if len(p.Registrations) != 1 || p.Registrations[0].Method != "workspace/didChangeWatchedFiles" ||
-				len(p.Registrations[0].RegisterOptions.Watchers) != 1 || p.Registrations[0].RegisterOptions.Watchers[0].GlobPattern != "**/*.{sysml,kerml}" {
+			if len(p.Registrations) != 1 || p.Registrations[0].Method != "workspace/didChangeWatchedFiles" {
 				t.Fatalf("registration: %s", m.Params)
+			}
+			w := p.Registrations[0].RegisterOptions.Watchers
+			// the model files; every deletion, for a directory that is deleted whole; the file the extension reads
+			if len(w) != 3 || w[0].GlobPattern != "**/*.{sysml,kerml}" || w[1].GlobPattern != "**/*" || w[1].Kind != 4 || w[2].GlobPattern != "**/.rc" {
+				t.Fatalf("watchers: %s", m.Params)
 			}
 			return
 		case <-deadline:
 			t.Fatal("the client was not asked to watch files")
 		}
 	}
+}
+
+// A program that reads a file of its own (a configuration) is told when it changes, and the problems it reports for that file
+// are published, and cleared when they stop.
+func TestAnExtensionIsToldWhenAFileItWatchesChanges(t *testing.T) {
+	const rc = "file:///work/.rc"
+	files := disk(map[string]string{spec: "package Spec { }"})
+	var mu sync.Mutex
+	broken := true
+	ext := &Extension{Watch: []string{".rc"}, Diagnostics: func(ctx context.Context, docs []Document) map[string][]Diagnostic {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(WorkspaceFolders(ctx)) != 1 || WorkspaceFolders(ctx)[0] != "file:///work" {
+			return nil
+		}
+		if broken {
+			return map[string][]Diagnostic{rc: {{Message: "bad config", Severity: 1}}}
+		}
+		return nil
+	}}
+	c := workspaceWith(t, Options{Debounce: 10 * time.Millisecond, Files: files, Extension: ext}, nil, map[string]any{})
+	c.diagnostics(rc, some)
+	mu.Lock()
+	broken = false
+	mu.Unlock()
+	c.watched([2]any{rc, changed})
+	c.diagnostics(rc, none)
 }
 
 func TestExcludePatterns(t *testing.T) {

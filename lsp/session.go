@@ -72,6 +72,7 @@ type Session struct {
 	pmu      sync.Mutex        // guards what was last sent
 	sent     map[string]string // by document, the diagnostics last published, as JSON
 	sentBase map[string]string // by document, the compiler's own diagnostics last published
+	side     map[string]bool   // the files that are not documents that the extension published diagnostics for
 
 	wmu      workspaceLock // guards the workspace and what is derived from it
 	ws       *sysml.Workspace
