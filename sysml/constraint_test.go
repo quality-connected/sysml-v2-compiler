@@ -488,3 +488,61 @@ func TestEvalCollectionFunctions(t *testing.T) {
 		})
 	}
 }
+
+// A collection of structures that the satisfier never mentions has no declared instances, which is what the reason says: not a
+// missing value of the element type, which the expression would read if it were taken to have some. The same for exists, and for
+// the functions that are not evaluated over structures. A redefinition gives instances ([2] with values, an open multiplicity), or
+// none ([0]: forAll is vacuously true).
+func TestEvalCollectionOfStructuresThatIsNeverMentioned(t *testing.T) {
+	const model = `package Req {
+    private import ControlFunctions::*;
+    private import SequenceFunctions::*;
+    private import ScalarValues::*;
+    part def Sys { part items : Item[0..*]; part pair : Item[2]; }
+    part def Item { attribute n : Integer; }
+    requirement spec {
+        subject sys : Sys;
+        requirement allPositive {
+            subject items : Item[0..*] = sys.items;
+            require constraint { items->forAll { in i : Item; i.n > 0 } }
+        }
+        requirement somePositive {
+            subject items : Item[0..*] = sys.items;
+            require constraint { items->exists { in i : Item; i.n > 0 } }
+        }
+        requirement picked {
+            subject items : Item[0..*] = sys.items;
+            require constraint { items->select { in i : Item; i.n > 0 }->size() == 1 }
+        }
+        requirement notNone { require constraint { notEmpty(sys.items) } }
+        requirement pairPositive {
+            subject pair : Item[2] = sys.pair;
+            require constraint { pair->forAll { in i : Item; i.n > 0 } }
+        }
+    }
+    part acme : Sys { %s }
+    satisfy spec by acme;
+}`
+	const notEvaluated = "select of a collection of structures (Req::acme::items) has no value to evaluate: only forAll and exists are"
+	names := []string{"allPositive", "somePositive", "picked", "notNone", "pairPositive"}
+	const unmentioned = "items (Req::Sys::items) has the multiplicity 0..* and no instances of it are declared"
+	const pairNoValue = "Req::Item::n has no value"
+	for _, c := range []struct {
+		name, body string
+		want       []string
+	}{
+		// the reduced repro: nothing about items, so no instances are declared; pair is [2] so it has instances, with no values
+		{"never mentioned", "", []string{unmentioned, unmentioned, unmentioned,
+			"items has the multiplicity 0..*, so its number of values is not one number", pairNoValue}},
+		{"redefined [0]", "part :>> items[0];", []string{"true", "false", "false", "false", pairNoValue}},
+		{"redefined [2] with values", "part :>> items[2] { attribute :>> n = 1; }", []string{"true", "true", notEvaluated, "true", pairNoValue}},
+		{"redefined, multiplicity open", "part :>> items { attribute :>> n = 1; }", []string{"true", "true", notEvaluated,
+			"items has the multiplicity 0..*, so its number of values is not one number", pairNoValue}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := evalNested(t, fmt.Sprintf(model, c.body), names...); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}

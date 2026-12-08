@@ -2,6 +2,11 @@
 
 package semantics
 
+import (
+	"fmt"
+	"strconv"
+)
+
 // The control functions that take a collection and an expression to apply to each of its members (the library's
 // ControlFunctions::forAll, exists, select, reject and collect) are abstract in the library: the specification gives their
 // meaning in words, not a body. They are evaluated here as the specification says.
@@ -14,8 +19,9 @@ package semantics
 // A collection of values (a sequence of numbers, booleans or strings) is taken member by member. A collection of structures
 // (a part with a multiplicity, `part :>> items[2] { attribute :>> ok = true; }`) is a feature whose instances all have the
 // values the model gives the feature, so the expression is evaluated once, for the feature, with the parameter standing for
-// it: that is the answer for every instance. It has no instances if its multiplicity is exactly zero, and it is taken to have
-// some otherwise, since the model has written values for it. Only forAll and exists are evaluated over structures: what select
+// it: that is the answer for every instance. It has no instances if its multiplicity is exactly zero. A feature that a usage
+// redefines is taken to have some, since the model has written values for it; one that no usage mentions has some only if its
+// multiplicity says so (see overInstances), and is otherwise not worked out. Only forAll and exists are evaluated over structures: what select
 // and collect would give is a collection of structures, which an evaluation has no value for.
 
 var collectionFunctions = map[string]bool{
@@ -133,13 +139,30 @@ func (ev *evaluator) controlFunction(call, fn *el) (vs []Value, ok bool, err err
 	return out, true, nil
 }
 
-// overInstances evaluates forAll or exists over the instances of a feature that is a structure.
+// overInstances evaluates forAll or exists over the instances of a feature that is a structure. A feature the model never
+// mentions in what is being evaluated (it is the declaration in a definition, such as `part accounts : Account[0..*]`, and no
+// usage redefines it) has instances only if its multiplicity says there are some: otherwise the model does not say how many
+// there are, which is why the expression cannot be worked out, and the answer must not come from the values of the element type,
+// which has none. A usage that redefines the feature (`part :>> items { ... }`) is taken to have instances, since it gives them
+// values. A multiplicity of exactly zero has none, so forAll is true of it and exists is false.
 func (ev *evaluator) overInstances(call *el, short string, f, param, body *el) ([]Value, error) {
+	lo, hi, written := ev.bounds(f)
+	if written && hi == 0 {
+		switch short {
+		case "forAll", "exists":
+			return []Value{short == "forAll"}, nil
+		}
+		return nil, nil
+	}
+	if owner := ev.w.featureOwningType(f); !(owner != nil && owner.IsA("Usage")) && !(written && lo >= 1) {
+		upper := "*"
+		if written && hi >= 0 {
+			upper = strconv.Itoa(hi)
+		}
+		return nil, &EvalError{Element: call, Unbound: true, Msg: fmt.Sprintf("%s (%s) has the multiplicity %d..%s and no instances of it are declared", ev.w.EffectiveName(f), QualifiedName(f), lo, upper)}
+	}
 	if short != "forAll" && short != "exists" {
 		return nil, ev.fail(call, "%s of a collection of structures (%s) has no value to evaluate: only forAll and exists are", short, displayName(f))
-	}
-	if _, hi, written := ev.bounds(f); written && hi == 0 {
-		return []Value{short == "forAll"}, nil
 	}
 	if ev.alias == nil {
 		ev.alias = map[*el]*el{}
