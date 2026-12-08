@@ -252,3 +252,88 @@ func aOneOf(w *Workspace, types []*el) string {
 	}
 	return "one of " + strings.Join(names, ", ")
 }
+
+// implicitSatisfierIssue checks the binding a satisfy usage with no `by` implies. Written in a definition or usage, it is
+// satisfied by what contains it (the specification's 8.4.17.3: `bind subj = Base::things::that`), so that must conform to
+// the subject of the requirement it satisfies, as the `by` of one written out has to. It reports nothing when the
+// container has no declared type, or the requirement no subject, to compare, so that a mismatch is only ever reported for
+// certain.
+func (w *Workspace) implicitSatisfierIssue(s *el) *Issue {
+	if !s.IsA("SatisfyRequirementUsage") || w.hasSubjectMembership(s) {
+		return nil
+	}
+	owner := w.satisfyOwner(s)
+	if owner == nil {
+		return nil
+	}
+	rs := first(w.rels(s, "ReferenceSubsetting"))
+	if rs == nil {
+		return nil
+	}
+	req := w.refTarget(rs, "referencedFeature")
+	if req == nil {
+		return nil
+	}
+	subject := w.subjectOf(req, map[*el]bool{})
+	if subject == nil {
+		return nil
+	}
+	declared := w.typesOf(subject)
+	given := []*el{owner}
+	if owner.IsA("Feature") {
+		given = w.typesOf(owner)
+	}
+	if len(declared) == 0 || len(given) == 0 {
+		return nil
+	}
+	for _, t := range declared {
+		for _, v := range given {
+			if w.specializes(v, t) || w.specializes(t, v) {
+				return nil
+			}
+		}
+	}
+	return &Issue{
+		Element:    s,
+		Constraint: bindingConformance,
+		Message: fmt.Sprintf("%s: the value is %s, and %s is %s", bindingConformanceMessage,
+			nameOr(w, owner, "the container")+", "+aOneOf(w, given), nameOr(w, subject, "the subject"), aOneOf(w, declared)),
+		Severity: "error",
+	}
+}
+
+func (w *Workspace) hasSubjectMembership(e *el) bool {
+	for _, m := range w.rels(e, "FeatureMembership") {
+		if m.IsA("SubjectMembership") {
+			return true
+		}
+	}
+	return false
+}
+
+// satisfyOwner is the definition or usage that owns a satisfy usage, or nil if a package or nothing does.
+func (w *Workspace) satisfyOwner(s *el) *el {
+	if o := w.featureOwningType(s); o != nil && (o.IsA("Definition") || o.IsA("Usage")) {
+		return o
+	}
+	return nil
+}
+
+// subjectOf is the subject parameter of a requirement: its own, or the first one of what it is typed by or specialises.
+func (w *Workspace) subjectOf(req *el, seen map[*el]bool) *el {
+	if req == nil || seen[req] {
+		return nil
+	}
+	seen[req] = true
+	for _, m := range w.rels(req, "FeatureMembership") {
+		if m.IsA("SubjectMembership") {
+			return first(w.ownedRelated(m))
+		}
+	}
+	for _, t := range w.typesOf(req) {
+		if sub := w.subjectOf(t, seen); sub != nil {
+			return sub
+		}
+	}
+	return nil
+}

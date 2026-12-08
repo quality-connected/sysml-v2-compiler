@@ -52,6 +52,11 @@ func (w *Workspace) validate(stop func() bool, roots ...*el) []Issue {
 					out = append(out, *is)
 				}
 			}
+			if e.IsA("SatisfyRequirementUsage") {
+				if is := w.implicitSatisfierIssue(e); is != nil {
+					out = append(out, *is)
+				}
+			}
 			for _, c := range structuralChecks {
 				if !e.IsA(c.class) {
 					continue

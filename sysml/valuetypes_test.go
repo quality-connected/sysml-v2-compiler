@@ -90,3 +90,37 @@ func TestValueConformanceCases(t *testing.T) {
 		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// A satisfy usage with no `by`, in a definition or usage, is satisfied by what contains it, which must conform to the
+// subject of the requirement as a written `by` must. A satisfy in a package, one in an untyped container and one of a
+// requirement with no subject are not checked.
+func TestImplicitSatisfierMustConformToTheSubject(t *testing.T) {
+	const src = `package Impl {
+    part def Sub;
+    part def Wrong;
+    part def Sys { part sub : Sub; part many : Sub[3]; }
+    requirement def R { subject s : Sub; }
+    requirement r : R;
+    requirement free;
+    part ok : Sub { satisfy r; }
+    part bad : Wrong { satisfy r; }
+    part untyped { satisfy r; }
+    part def DefOk :> Sub { satisfy r; }
+    part def DefBad { satisfy r; }
+    part explicit : Wrong { satisfy r by ok; }
+    part nosubject : Wrong { satisfy free; }
+    part sys : Sys {
+        part :>> sub { satisfy r; }
+        part :>> many[3] { satisfy r; }
+    }
+    satisfy r;
+}
+`
+	want := []string{
+		"9:24: Bound features should have conforming types: the value is bad, a Impl::Wrong, and s is a Impl::Sub",
+		"12:23: Bound features should have conforming types: the value is DefBad, a Impl::DefBad, and s is a Impl::Sub",
+	}
+	if got := valueDiagnostics(t, src); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
