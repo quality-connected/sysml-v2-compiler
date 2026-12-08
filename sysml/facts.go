@@ -967,7 +967,10 @@ func (r *Roles) verifiesOrNil() []*Element {
 }
 
 // valueReference is the element that a subject usage's value expression names
-// (the "by vehicle" of a satisfy usage).
+// (the "by vehicle" of a satisfy usage). A name is the expression's membership;
+// a feature chain (`by vehicle.engine`) is an anonymous feature the expression
+// owns, which chains the names, and the element is the last of them, the
+// feature the chain ends at.
 func (w *Workspace) valueReference(subject *Element) *Element {
 	v := w.valueOf(subject)
 	if v == nil {
@@ -976,6 +979,17 @@ func (w *Workspace) valueReference(subject *Element) *Element {
 	for _, m := range v.Expression.Children("ownedRelationship") {
 		for _, ref := range m.Refs("memberElement") {
 			return ref.Target
+		}
+		for _, chain := range m.Children("ownedRelatedElement") {
+			var end *Element
+			for _, ch := range chain.Children("ownedRelationship") {
+				for _, ref := range ch.Refs("chainingFeature") {
+					end = ref.Target
+				}
+			}
+			if end != nil {
+				return end
+			}
 		}
 	}
 	return nil

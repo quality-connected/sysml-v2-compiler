@@ -976,3 +976,54 @@ func TestFactsFilters(t *testing.T) {
 		t.Errorf("filter expression is a %s", f.Element.Class)
 	}
 }
+
+// `satisfy r by a.b.c` names what satisfies r with a feature chain, which the parser keeps as an anonymous feature the
+// expression owns (not as a name in its membership). The satisfier is where the chain ends, whether that feature has
+// one value or many, and across files.
+func TestFactsSatisfiedByFeatureChain(t *testing.T) {
+	w, _ := NewWorkspace()
+	for name, src := range map[string]string{
+		"req.sysml": `package Req {
+  part def Sys { part sub : Sub; part many : Sub[0..*]; }
+  part def Sub { part leaf : Leaf; }
+  part def Leaf;
+  requirement def R { subject s : Sub; }
+  requirement r : R;
+}`,
+		"cfg.sysml": `package Cfg {
+  private import Req::*;
+  part sys : Sys;
+  satisfy Req::r by sys;
+  satisfy Req::r by sys.sub;
+  satisfy Req::r by sys.many;
+  satisfy Req::r by sys.sub.leaf;
+}`,
+	} {
+		if _, err := w.Add(name, []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ds := w.Resolve(); len(ds) > 0 {
+		t.Fatal(ds)
+	}
+	var got []string
+	w.Lookup("Cfg").Walk(func(e *Element) {
+		if e.IsA("SatisfyRequirementUsage") {
+			r := w.Facts(e).Roles
+			if r == nil || r.Satisfies == nil || r.SatisfiedBy == nil {
+				t.Errorf("a satisfy usage lost its requirement or its satisfier: %+v", r)
+				return
+			}
+			got = append(got, w.Facts(r.Satisfies).QualifiedName+" by "+w.Facts(r.SatisfiedBy).QualifiedName)
+		}
+	})
+	want := []string{
+		"Req::r by Cfg::sys",
+		"Req::r by Req::Sys::sub",
+		"Req::r by Req::Sys::many",
+		"Req::r by Req::Sub::leaf",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
