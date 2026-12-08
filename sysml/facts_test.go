@@ -1027,3 +1027,49 @@ func TestFactsSatisfiedByFeatureChain(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// A satisfy usage with no `by`, in a definition or usage, is satisfied by what contains it (the specification's 8.4.17.3:
+// the implicit binding to Base::things::that); in a package it has no satisfier. A `by` that does not resolve is still a
+// `by`, so it does not fall back to the owner.
+func TestFactsSatisfiedByTheOwner(t *testing.T) {
+	w, _ := NewWorkspace()
+	for name, src := range map[string]string{
+		"req.sysml": `package Req {
+  part def Sys { part sub : Sub; part many : Sub[3]; }
+  part def Sub;
+  requirement def R { subject s : Sub; }
+  requirement r : R;
+}`,
+		"cfg.sysml": `package Cfg {
+  private import Req::*;
+  part sys : Sys {
+    part :>> sub { satisfy Req::r; }
+    part :>> many[3] { satisfy Req::r; }
+    part inner : Sub { satisfy Req::r by sys.sub; }
+  }
+  part def D { satisfy Req::r; }
+  satisfy Req::r;
+}`,
+	} {
+		if _, err := w.Add(name, []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ds := w.Resolve(); len(ds) > 0 {
+		t.Fatal(ds)
+	}
+	var got []string
+	w.Lookup("Cfg").Walk(func(e *Element) {
+		if e.IsA("SatisfyRequirementUsage") {
+			by := "none"
+			if r := w.Facts(e).Roles; r != nil && r.SatisfiedBy != nil {
+				by = w.Facts(r.SatisfiedBy).QualifiedName
+			}
+			got = append(got, by)
+		}
+	})
+	want := []string{"Cfg::sys::sub", "Cfg::sys::many", "Cfg::sys::sub", "Cfg::D", "none"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

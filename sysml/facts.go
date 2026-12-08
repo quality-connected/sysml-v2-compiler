@@ -901,11 +901,13 @@ func (w *Workspace) transitionOf(t *Element) Transition {
 func (w *Workspace) rolesOf(e *Element) *Roles {
 	r := &Roles{}
 	found := false
+	by := false // a satisfy usage writes `by`
 	for _, m := range ownedRels(e) {
 		owned := m.Children("ownedRelatedElement")
 		switch {
 		case m.IsA("SubjectMembership"):
 			for _, x := range owned {
+				by = true
 				if !e.IsA("SatisfyRequirementUsage") {
 					r.Subject = x
 				} else if t := w.valueReference(x); t != nil {
@@ -950,6 +952,11 @@ func (w *Workspace) rolesOf(e *Element) *Roles {
 		r.Satisfies = first(relationTargets(e, "ReferenceSubsetting"))
 		if r.Satisfies == nil {
 			r.Satisfies = e
+		}
+		// Without a `by`, a satisfy usage in a definition or usage is satisfied by what contains it (KerML's
+		// Base::things::that, the specification's 8.4.17.3). One in a package has no satisfier.
+		if owner := e.Owner; !by && owner.IsA("Membership") && owner.Owner != nil && (owner.Owner.IsA("Definition") || owner.Owner.IsA("Usage")) {
+			r.SatisfiedBy = owner.Owner
 		}
 		found = true
 	}

@@ -11,6 +11,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `Facts` now gives the satisfier of `satisfy r by a.b.c` when `by` is followed by a feature chain: `Roles.SatisfiedBy` is the
   feature the chain ends at (`c`). It was nil for any chain, so a program reading it saw a satisfy usage with no `by`. A single
   name was not affected.
+- `Roles.SatisfiedBy` of a `satisfy` with no `by`, written in a definition or usage, is now that definition or usage, as the
+  specification has it (8.4.17.3: the implicit binding to `Base::things::that`). It was nil. A `satisfy` in a package, with no
+  `by`, still has none.
 
 ### Removed
 
