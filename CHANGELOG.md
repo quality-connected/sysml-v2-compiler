@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `Facts` now gives the satisfier of `satisfy r by a.b.c` when `by` is followed by a feature chain: `Roles.SatisfiedBy` is the
+  feature the chain ends at (`c`). It was nil for any chain, so a program reading it saw a satisfy usage with no `by`. A single
+  name was not affected.
+
 ### Removed
 
 - The VS Code extension (`editors/vscode`) has moved out of this repository. It is now developed and
