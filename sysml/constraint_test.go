@@ -357,3 +357,134 @@ func TestEvalSubrequirementForTheSatisfier(t *testing.T) {
 		})
 	}
 }
+
+// evalNested evaluates each required constraint of the named requirements (nested in spec, in the model's package Req) for the
+// satisfy usage, and gives "true", "false" or the reason it has no value.
+func evalNested(t *testing.T, src string, names ...string) []string {
+	t.Helper()
+	w, _ := NewWorkspace()
+	if _, err := w.Add("m.sysml", []byte(src)); err != nil {
+		t.Fatal(err)
+	}
+	if ds := w.Resolve(); len(ds) > 0 {
+		t.Fatal(ds)
+	}
+	var satisfy *Element
+	w.Lookup("Req").Walk(func(e *Element) {
+		if e.IsA("SatisfyRequirementUsage") {
+			satisfy = e
+		}
+	})
+	var out []string
+	for _, name := range names {
+		req := w.Lookup("Req::spec::" + name)
+		outcomes := w.EvalRequirement(req)
+		if len(outcomes) != 1 {
+			t.Fatalf("%s: %d outcomes", name, len(outcomes))
+		}
+		r := w.EvalConstraintFor(outcomes[0].Constraint, req, satisfy)
+		if r.Status == Determined {
+			out = append(out, fmt.Sprint(r.Value))
+		} else {
+			out = append(out, r.Reason)
+		}
+	}
+	return out
+}
+
+// The attributes of a requirement usage take their values from expressions that read the subject
+// (`:>> measured = sys.availability`), and those are read from what the satisfy usage names; a literal is as it was, and an
+// attribute with no value still has none.
+func TestEvalAttributeValuesReadTheSatisfier(t *testing.T) {
+	const model = `package Req {
+    private import ScalarValues::*;
+    part def Sys { attribute availability : Real; attribute other : Real; }
+    requirement def MinAvail {
+        subject target;
+        attribute measured : Real;
+        attribute required : Real;
+        require constraint { measured >= required }
+    }
+    requirement spec {
+        subject sys : Sys;
+        requirement avail : MinAvail {
+            subject target = sys;
+            attribute :>> measured = sys.availability;
+            attribute :>> required = 0.999;
+        }
+        requirement unbound : MinAvail {
+            subject target = sys;
+            attribute :>> measured = sys.other;
+            attribute :>> required = 0.999;
+        }
+        requirement unset : MinAvail {
+            subject target = sys;
+            attribute :>> required = 0.999;
+        }
+    }
+    part acme : Sys { attribute :>> availability = %s; }
+    satisfy spec by acme;
+}`
+	for _, c := range []struct {
+		value string
+		want  []string
+	}{
+		{"0.9995", []string{"true", "Req::Sys::other has no value", "Req::MinAvail::measured has no value"}},
+		{"0.99", []string{"false", "Req::Sys::other has no value", "Req::MinAvail::measured has no value"}},
+	} {
+		if got := evalNested(t, fmt.Sprintf(model, c.value), "avail", "unbound", "unset"); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("availability %s: got %q, want %q", c.value, got, c.want)
+		}
+	}
+}
+
+// forAll and exists over the instances of a part (the specification gives the library's abstract functions no body): a
+// feature's instances all have the values the model gives the feature; with no instances forAll is true and exists false.
+// Over values they take each in turn, and select, reject and collect give the values they pick or make.
+func TestEvalCollectionFunctions(t *testing.T) {
+	const model = `package Req {
+    private import ControlFunctions::*;
+    private import SequenceFunctions::*;
+    private import ScalarValues::*;
+    part def Sys { part items : Item[0..*]; attribute scores : Integer[0..*]; }
+    part def Item { attribute ok : Boolean; }
+    requirement spec {
+        subject sys : Sys;
+        requirement allOk {
+            subject items : Item[0..*] = sys.items;
+            require constraint { items->forAll { in i : Item; i.ok } }
+        }
+        requirement someOk {
+            subject items : Item[0..*] = sys.items;
+            require constraint { items->exists { in i : Item; i.ok } }
+        }
+        requirement scoresPositive { require constraint { sys.scores->forAll { in s; s > 0 } } }
+        requirement someBig { require constraint { sys.scores->exists { in s; s > 5 } } }
+        requirement bigOnes { require constraint { sys.scores->select { in s; s > 1 }->size() == 2 } }
+        requirement smallOnes { require constraint { sys.scores->reject { in s; s > 1 }->size() == 1 } }
+        requirement doubled { require constraint { sys.scores->collect { in s; s * 2 }#(3) == 6 } }
+        requirement hasItems { require constraint { notEmpty(sys.items) } }
+        requirement noItems { require constraint { isEmpty(sys.items) } }
+    }
+    part acme : Sys {
+        part :>> items%s { attribute :>> ok = %s; }
+        attribute :>> scores = (1, 2, 3);
+    }
+    satisfy spec by acme;
+}`
+	names := []string{"allOk", "someOk", "scoresPositive", "someBig", "bigOnes", "smallOnes", "doubled", "hasItems", "noItems"}
+	for _, c := range []struct {
+		name, mult, ok string
+		want           []string
+	}{
+		{"holds", "[2]", "true", []string{"true", "true", "true", "false", "true", "true", "true", "true", "false"}},
+		{"fails", "[2]", "false", []string{"false", "false", "true", "false", "true", "true", "true", "true", "false"}},
+		{"no instances", "[0]", "false", []string{"true", "false", "true", "false", "true", "true", "true", "false", "true"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := evalNested(t, fmt.Sprintf(model, c.mult, c.ok), names...); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}

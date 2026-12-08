@@ -27,6 +27,20 @@ func (w *Workspace) EvaluateWith(e, context *el, bound map[*el]Value) (Value, er
 	return collapse(vs), nil
 }
 
+// EvaluateIn is EvaluateWith for an expression of a requirement (the context) whose subject a satisfy usage binds: the
+// requirement's own attributes give their values (requirement avail : MinAvail { :>> measured = sys.availability; }), and
+// what they read from the subject (sys.availability) is read from what the satisfy usage names.
+func (w *Workspace) EvaluateIn(e, context, satisfy *el) (Value, error) {
+	if e == nil {
+		return nil, &EvalError{Msg: "no expression"}
+	}
+	vs, err := (&evaluator{w: w, active: map[*el]bool{}, bound: map[*el][]Value{}, context: context, satisfy: satisfy}).eval(e)
+	if err != nil {
+		return nil, err
+	}
+	return collapse(vs), nil
+}
+
 // ResultExpression is the expression that gives the value of a calculation,
 // function or constraint: the value of its return parameter, or its result
 // expression, looked for in the type and then in the types it specializes (a
@@ -135,6 +149,9 @@ func (ev *evaluator) invoke(e *el) ([]Value, error) {
 	}
 	body := w.ResultExpression(fn)
 	if body == nil {
+		if vs, ok, err := ev.controlFunction(e, fn); ok {
+			return vs, err
+		}
 		return nil, ev.fail(e, "cannot evaluate a call of %s: it has no body", displayName(fn))
 	}
 	inputs := w.Inputs(fn)

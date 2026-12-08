@@ -37,6 +37,27 @@ func (w *Workspace) EvalConstraint(constraint, context *Element) Result {
 	return r
 }
 
+// EvalConstraintFor evaluates a constraint of a requirement for the satisfy usage that binds the requirement's subject, or
+// the subject of the requirement it is nested in. The requirement gives the values its own attributes are bound to
+// (requirement avail : MinAvail { :>> measured = sys.availability; }), and what they and the constraint read from the
+// subject (sys.availability) is read from what the satisfy usage names. EvalConstraint(c, satisfy) is the case where the
+// satisfy usage is itself the requirement. Call it after Resolve.
+func (w *Workspace) EvalConstraintFor(constraint, requirement, satisfy *Element) Result {
+	if constraint == nil || !(constraint.IsA("ConstraintUsage") || constraint.IsA("ConstraintDefinition")) {
+		return notEvaluable(constraint, "not a constraint")
+	}
+	expr := w.w.ResultExpression(constraint)
+	if expr == nil {
+		return notEvaluable(constraint, "the constraint has no condition")
+	}
+	v, err := w.w.EvaluateIn(expr, requirement, satisfy)
+	r := resultOf(expr, v, err)
+	if r.Status == Determined && r.Kind != KindBoolean {
+		return notEvaluable(expr, fmt.Sprintf("a constraint must be a boolean, not %s", r.Kind))
+	}
+	return r
+}
+
 // EvalCalculation evaluates a calculation usage or definition (or a function):
 // the value of its return parameter or result expression. The inputs give the
 // calculation's in parameters by name, taking the place of any value they have;
