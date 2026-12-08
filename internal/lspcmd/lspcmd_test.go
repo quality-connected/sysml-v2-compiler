@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -157,3 +158,51 @@ func TestVirtualLibraryAddressesAreSentForGoToDefinition(t *testing.T) {
 		t.Errorf("no sysml-library URI in the definition reply: %s", reply)
 	}
 }
+
+// The command reads the model files of the editor's folders, and publishes their problems without the editor opening them.
+func TestTheProblemsOfFilesTheEditorNeverOpenedArePublished(t *testing.T) {
+	dir := t.TempDir()
+	writeModel(t, dir, "ok.sysml", 0)
+	if err := os.WriteFile(filepath.Join(dir, "bad.sysml"), []byte("package Bad { part e : Nowhere::Engine; }"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "node_modules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "node_modules", "copy.sysml"), []byte("package Copy { part e : Nowhere::Engine; }"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	folder := pathToURI(dir)
+	input := frame(fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":%q,"capabilities":{}}}`, folder)) +
+		frame(`{"jsonrpc":"2.0","method":"initialized","params":{}}`)
+	pr, pw := io.Pipe()
+	var out lockedBuffer
+	done := make(chan int, 1)
+	go func() { done <- Run("sysml-lsp", nil, pr, &out, io.Discard) }()
+	io.WriteString(pw, input)
+	bad := pathToURI(filepath.Join(dir, "bad.sysml"))
+	deadline := time.Now().Add(30 * time.Second)
+	for !strings.Contains(out.String(), `"uri":`+strconv.Quote(bad)+`,"diagnostics":[{`) && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	io.WriteString(pw, frame(`{"jsonrpc":"2.0","id":2,"method":"shutdown"}`)+frame(`{"jsonrpc":"2.0","method":"exit"}`))
+	<-done
+	if !strings.Contains(out.String(), `"uri":`+strconv.Quote(bad)+`,"diagnostics":[{`) {
+		t.Fatalf("no problems published for the file that was not opened:\n%s", out.String())
+	}
+	if strings.Contains(out.String(), "node_modules") {
+		t.Errorf("something was published for build output:\n%s", out.String())
+	}
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+func (l *lockedBuffer) String() string { l.mu.Lock(); defer l.mu.Unlock(); return l.b.String() }

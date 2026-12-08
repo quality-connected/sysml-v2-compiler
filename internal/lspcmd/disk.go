@@ -100,6 +100,26 @@ func (d diskFiles) List(ctx context.Context, folders []string) []lsp.File {
 	return out
 }
 
+// Skip says whether a file is in a directory that reading the folders leaves out (build output, dependencies, hidden
+// directories), so that a file that appears there while the server runs is left out too.
+func (diskFiles) Skip(uri string, folders []string) bool {
+	p := filepath.ToSlash(uriToPath(uri))
+	for _, f := range folders {
+		folder := strings.TrimSuffix(filepath.ToSlash(uriToPath(f)), "/")
+		rel, ok := strings.CutPrefix(p, folder+"/")
+		if !ok {
+			continue
+		}
+		parts := strings.Split(rel, "/")
+		for _, dir := range parts[:len(parts)-1] {
+			if strings.HasPrefix(dir, ".") || skippedDirs[dir] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (diskFiles) Read(_ context.Context, uri string) (string, bool) {
 	b, err := os.ReadFile(uriToPath(uri))
 	return string(b), err == nil

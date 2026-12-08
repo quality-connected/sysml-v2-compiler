@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The language server publishes the diagnostics of every model file in the editor's folders, not only of the files the editor has
+  open, so the Problems panel is a view of the workspace and a client that never opens a file (a script, CI, an agent) still gets
+  its problems. A client that wants only open files sends `initializationOptions` `{"diagnostics": {"scope": "open"}}`, and one
+  that excludes paths sends `{"diagnostics": {"exclude": ["**/generated"]}}` (the patterns of the editor's `files.exclude`).
+  Diagnostics of a file that is not open are sent only when they change.
+- The language server watches the model files: it asks a client that can (`workspace/didChangeWatchedFiles` dynamic registration)
+  to tell it of files created, changed or deleted, reads them again, checks again what depends on them, and clears the
+  diagnostics of a file that was deleted. A file open in the editor keeps the editor's text. `lsp.Skipper`, which `Files` may
+  implement, leaves out files such as build output that appear while the server runs. `lsp.Document.Published` says which of a
+  program's documents have their diagnostics published, for a program that adds diagnostics of its own.
+
 - `lsp.Diagnostic` can carry `RelatedInformation`, so a program's diagnostics (`lsp.Extension.Diagnostics`) can point to other
   places, such as where a requirement is satisfied.
 
