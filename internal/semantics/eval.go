@@ -327,9 +327,15 @@ func (ev *evaluator) sizeOfStructure(e *el) (vs []Value, ok bool, err error) {
 
 // fromContext replaces the first feature of a chain by the feature the context
 // binds it to: a requirement's subject (subject s : Ac; s.x) is the usage a
-// satisfy names (satisfy r by ac), so s.x is ac.x.
+// satisfy names (satisfy r by ac), so s.x is ac.x. A subject that takes its
+// value from another feature (a subrequirement's subject l : Ledger = s.ledger,
+// or sys : Sys = spec::sys) is that feature, which the context may in turn bind.
 func (ev *evaluator) fromContext(links []*el) []*el {
-	if ev.context == nil {
+	return ev.fromContextWithin(links, 0)
+}
+
+func (ev *evaluator) fromContextWithin(links []*el, depth int) []*el {
+	if ev.context == nil || depth > 16 {
 		return links
 	}
 	w := ev.w
@@ -341,6 +347,15 @@ func (ev *evaluator) fromContext(links []*el) []*el {
 			if x := first(w.ownedRelated(fv)); x != nil {
 				if bound, err := ev.chainLinks(x); err == nil {
 					return append(bound, links[1:]...)
+				}
+			}
+		}
+	}
+	if links[0].Owner.IsA("SubjectMembership") {
+		for _, fv := range w.rels(links[0], "FeatureValue") {
+			if x := first(w.ownedRelated(fv)); x != nil {
+				if bound, err := ev.chainLinks(x); err == nil && len(bound) > 0 && bound[0] != links[0] {
+					return ev.fromContextWithin(append(bound, links[1:]...), depth+1)
 				}
 			}
 		}

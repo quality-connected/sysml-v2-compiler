@@ -17,6 +17,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `satisfy` with no `by` is checked against the subject of the requirement it satisfies: the definition or usage that contains
   it must conform to the subject's type, or it is reported as `validateBindingConnectorTypeConformance`, as a `by` that does
   not conform already was.
+- Evaluating a constraint for a satisfy usage now follows a subject that takes its value from another feature
+  (`subject sys : Sys = spec::sys`, `subject l : Ledger = s.ledger`), so the constraints of requirements nested in a satisfied
+  requirement read the values the satisfier gives, as `EvalConstraint(c, satisfyUsage)`. They were "has no value".
 
 ### Removed
 
