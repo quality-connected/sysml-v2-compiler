@@ -13,6 +13,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Evaluation (`EvalConstraint` and `EvalRequirement`) now evaluates `forAll`, `exists`, `select`, `reject` and `collect`, which the
+  library leaves abstract: over a sequence of values, and, for `forAll` and `exists`, over a part with a multiplicity
+  (`items->forAll { in i : Item; i.ok }`), taken as having the values the model gives the part. `isEmpty` and `notEmpty` also
+  answer for such a part, from its multiplicity. They were "cannot evaluate a call of x; it has no body".
+- `EvalConstraintFor(constraint, requirement, satisfy)` evaluates a requirement usage's constraint for the satisfy usage that binds
+  its subject, so the attributes it binds to expressions on the subject (`:>> measured = sys.availability`) read the satisfier.
+  They were "has no value".
+
 - `Facts` now gives the satisfier of `satisfy r by a.b.c` when `by` is followed by a feature chain: `Roles.SatisfiedBy` is the
   feature the chain ends at (`c`). It was nil for any chain, so a program reading it saw a satisfy usage with no `by`. A single
   name was not affected.

@@ -80,7 +80,12 @@ type evaluator struct {
 
 	bound   map[*el][]Value // values given for features (the inputs of a call)
 	context *el             // the usage whose redefinitions give a feature its value
+	satisfy *el             // the satisfy usage that binds the subject of the requirement being evaluated, if any
 	depth   int             // how many calls deep
+
+	// alias is the feature that stands for a parameter of a function's expression argument, when the parameter is each
+	// instance of a collection of structures (items->forAll { in i : Item; i.ok }): i.ok is then ok of that feature.
+	alias map[*el]*el
 }
 
 func (ev *evaluator) fail(e *el, format string, args ...any) error {
@@ -268,8 +273,12 @@ func (ev *evaluator) chainFeature(e *el) (*el, error) {
 	}
 	links = ev.fromContext(links)
 	cur := links[0]
+	instance := false // the first link stands for one instance of a collection, so it being many-valued is not in the way
+	if a, ok := ev.alias[cur]; ok {
+		cur, instance = a, true
+	}
 	for i, l := range links[1:] {
-		if many, why := ev.manyValued(cur); many {
+		if many, why := ev.manyValued(cur); many && !(instance && i == 0) {
 			return nil, ev.fail(e, "%s has %s, so %s is a sequence of values, not one", ev.w.EffectiveName(cur), why, ev.chainText(links[:i+1]))
 		}
 		cur = ev.effective(cur, l)
@@ -277,11 +286,12 @@ func (ev *evaluator) chainFeature(e *el) (*el, error) {
 	return cur, nil
 }
 
-// sizeOfStructure answers size(...): the number of values of its argument, or
+// sizeOfStructure answers size(...), isEmpty(...) and notEmpty(...): the number of values of its argument, or
 // for a feature that has no value (size(ac.engines)), from
 // the multiplicity the model writes for it: engines : Engine[2] says the
-// aircraft has two engines. A range has no single answer, so it stays
-// undetermined, and says so.
+// aircraft has two engines. A range has no single number, so size of it stays
+// undetermined, and says so; isEmpty and notEmpty are answered by a range that is
+// exactly zero or at least one.
 func (ev *evaluator) sizeOfStructure(e *el) (vs []Value, ok bool, err error) {
 	w := ev.w
 	var fn *el
@@ -291,18 +301,32 @@ func (ev *evaluator) sizeOfStructure(e *el) (vs []Value, ok bool, err error) {
 			break
 		}
 	}
-	if fn == nil || QualifiedName(fn) != "SequenceFunctions::size" {
+	var fname string
+	if fn != nil {
+		fname = QualifiedName(fn)
+	}
+	if fname != "SequenceFunctions::size" && fname != "SequenceFunctions::isEmpty" && fname != "SequenceFunctions::notEmpty" {
 		return nil, false, nil
 	}
 	arg := w.firstArgument(e)
 	if arg == nil {
 		return nil, false, nil
 	}
+	// what the function says of a number of values
+	count := func(n int64) []Value {
+		switch fname {
+		case "SequenceFunctions::isEmpty":
+			return []Value{n == 0}
+		case "SequenceFunctions::notEmpty":
+			return []Value{n != 0}
+		}
+		return []Value{n}
+	}
 	// the number of values, which the model's own function reaches only through
 	// collect, a function with no body here
 	vs, aerr := ev.eval(arg)
 	if aerr == nil {
-		return []Value{int64(len(vs))}, true, nil
+		return count(int64(len(vs))), true, nil
 	}
 	if !unbound(aerr) || !(arg.IsA("FeatureReferenceExpression") || arg.IsA("FeatureChainExpression")) {
 		return nil, false, nil // it fails for another reason: the call reports it
@@ -316,7 +340,9 @@ func (ev *evaluator) sizeOfStructure(e *el) (vs []Value, ok bool, err error) {
 	case !written:
 		return nil, false, nil
 	case lo == hi:
-		return []Value{int64(lo)}, true, nil
+		return count(int64(lo)), true, nil
+	case fname != "SequenceFunctions::size" && lo >= 1:
+		return count(1), true, nil
 	}
 	upper := strconv.Itoa(hi)
 	if hi < 0 {
@@ -335,18 +361,23 @@ func (ev *evaluator) fromContext(links []*el) []*el {
 }
 
 func (ev *evaluator) fromContextWithin(links []*el, depth int) []*el {
-	if ev.context == nil || depth > 16 {
+	if (ev.context == nil && ev.satisfy == nil) || depth > 16 {
 		return links
 	}
 	w := ev.w
-	for _, g := range w.Features(ev.context) {
-		if g == links[0] || !w.allRedefinedWithComputed(g)[links[0]] {
+	for _, ctx := range []*el{ev.context, ev.satisfy} {
+		if ctx == nil {
 			continue
 		}
-		for _, fv := range w.rels(g, "FeatureValue") {
-			if x := first(w.ownedRelated(fv)); x != nil {
-				if bound, err := ev.chainLinks(x); err == nil {
-					return append(bound, links[1:]...)
+		for _, g := range w.Features(ctx) {
+			if g == links[0] || !w.allRedefinedWithComputed(g)[links[0]] {
+				continue
+			}
+			for _, fv := range w.rels(g, "FeatureValue") {
+				if x := first(w.ownedRelated(fv)); x != nil {
+					if bound, err := ev.chainLinks(x); err == nil {
+						return append(bound, links[1:]...)
+					}
 				}
 			}
 		}
