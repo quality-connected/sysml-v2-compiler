@@ -18,12 +18,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   diagnostics of a file that was deleted. A file open in the editor keeps the editor's text. `lsp.Skipper`, which `Files` may
   implement, leaves out files such as build output that appear while the server runs. `lsp.Document.Published` says which of a
   program's documents have their diagnostics published, for a program that adds diagnostics of its own.
+- `lsp.Extension.Watch` names files the program reads itself (a configuration, `.sysmlrc`): the server has the client watch them,
+  and makes the extension's diagnostics again when one changes. Its `Diagnostics` may return problems for such a file's URI,
+  which are published and cleared when it stops returning them. `lsp.WorkspaceFolders(ctx)` gives an extension's functions the
+  client's folders (`lsp.WithWorkspaceFolders` sets them, for a test), and `lsp.MatchGlob` matches the editor's `files.exclude`
+  patterns.
 
 - `lsp.Diagnostic` can carry `RelatedInformation`, so a program's diagnostics (`lsp.Extension.Diagnostics`) can point to other
   places, such as where a requirement is satisfied.
 
 ### Fixed
 
+- The problems of the files in a deleted folder are cleared: the language server asks the client for every deletion, since the
+  one event for a folder does not match the model-file pattern, and drops the files it held under it.
 - Evaluation (`EvalConstraint` and `EvalRequirement`) now evaluates `forAll`, `exists`, `select`, `reject` and `collect`, which the
   library leaves abstract: over a sequence of values, and, for `forAll` and `exists`, over a part with a multiplicity
   (`items->forAll { in i : Item; i.ok }`), taken as having the values the model gives the part. `isEmpty` and `notEmpty` also

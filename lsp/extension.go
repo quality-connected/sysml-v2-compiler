@@ -28,7 +28,32 @@ type Extension struct {
 	// when a document changes, and after Options.ResolveTimeout; nothing more
 	// is then published.
 	Diagnostics func(ctx context.Context, docs []Document) map[string][]Diagnostic
+
+	// Watch names files, by base name (".sysmlrc"), that the program reads itself and that are not model files. The server asks
+	// the client to tell it when one is created, changed or deleted, and then calls Diagnostics again, so what the program
+	// reads from them is read again. Diagnostics may return problems for such a file's URI too (a document that is not one of
+	// the session's): they are published, and cleared once Diagnostics stops returning them.
+	Watch []string
 }
+
+type foldersKey struct{}
+
+// WorkspaceFolders are the client's folders, as URIs, for a function of an Extension that is called with ctx: where a file it
+// looks for upward, such as a configuration, stops being looked for.
+func WorkspaceFolders(ctx context.Context) []string {
+	f, _ := ctx.Value(foldersKey{}).([]string)
+	return f
+}
+
+// WithWorkspaceFolders is a context that WorkspaceFolders answers with the folders given, for calling an Extension's functions
+// outside a session, as a test does.
+func WithWorkspaceFolders(ctx context.Context, folders []string) context.Context {
+	return context.WithValue(ctx, foldersKey{}, folders)
+}
+
+// MatchGlob reports whether a slash-separated path, relative to a folder, matches a pattern of the editor's files.exclude kind:
+// ** for any directories, * and ? within a name, {a,b} for alternatives. A pattern that matches a directory matches what is in it.
+func MatchGlob(pattern, path string) bool { return globMatches(pattern, path) }
 
 // A Document is one of a session's documents.
 type Document struct {
@@ -67,6 +92,7 @@ func (s *Session) snapshot() ([]Document, uint64) {
 // extend calls fn with one of the host's compute slots, within the time an
 // analysis may take.
 func (s *Session) extend(ctx context.Context, fn func(context.Context)) error {
+	ctx = context.WithValue(ctx, foldersKey{}, s.folders)
 	if d := s.h.opts.ResolveTimeout; d > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, d)
@@ -80,13 +106,22 @@ func (s *Session) extend(ctx context.Context, fn func(context.Context)) error {
 	return ctx.Err()
 }
 
+func (s *Session) isDocument(uri string) bool {
+	s.dmu.Lock()
+	defer s.dmu.Unlock()
+	return s.docs[canonical(uri)] != nil
+}
+
 // addExtensionDiagnostics returns the diagnostics just published, each with the
 // extension's own appended (the compiler's alone for a document it has none for,
 // which the caller sends if the extension's were sent before). It returns none if
 // the documents changed meanwhile.
 func (s *Session) addExtensionDiagnostics(out []publishDiagnosticsParams) []publishDiagnosticsParams {
 	e := s.h.opts.Extension
-	if e == nil || e.Diagnostics == nil || len(out) == 0 {
+	s.pmu.Lock()
+	hadSide := len(s.side) > 0
+	s.pmu.Unlock()
+	if e == nil || e.Diagnostics == nil || len(out) == 0 && !hadSide {
 		return nil
 	}
 	docs, gen := s.snapshot()
@@ -107,9 +142,27 @@ func (s *Session) addExtensionDiagnostics(out []publishDiagnosticsParams) []publ
 		return nil
 	}
 	var more []publishDiagnosticsParams
+	published := map[string]bool{}
 	for _, p := range out {
+		published[p.URI] = true
 		p.Diagnostics = append(append([]Diagnostic{}, p.Diagnostics...), extra[p.URI]...)
 		more = append(more, p)
 	}
+	// problems for files that are not documents (a configuration), and the clearing of those that are gone
+	side := map[string]bool{}
+	for uri, d := range extra {
+		if !published[uri] && !s.isDocument(uri) && len(d) > 0 {
+			side[uri] = true
+			more = append(more, publishDiagnosticsParams{uri, d})
+		}
+	}
+	s.pmu.Lock()
+	for uri := range s.side {
+		if !side[uri] {
+			more = append(more, publishDiagnosticsParams{uri, []Diagnostic{}})
+		}
+	}
+	s.side = side
+	s.pmu.Unlock()
 	return more
 }
